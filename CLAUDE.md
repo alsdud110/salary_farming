@@ -163,7 +163,8 @@ art/source/                 app_icon.png, icons/(food_sheet.png, office_sheet.pn
 - App Store 부제: **실시간 월급 계산기 · 홈 화면 위젯**. SKU `salaryfarming`, Apple ID 6839693654, 기본 언어 한국어.
 - 카테고리: 주 **금융**(세금·실수령 계산이 핵심, "월급 계산기" 검색 기대와 맞음). 보조는 생산성으로 입력돼 있으나 라이프스타일을 추천해 둠(탕비실 혜택·공유 같은 재미 쪽). Google Play 는 금융 하나.
 - 번들 ID: iOS `com.salaryfarming.app`(위젯 `com.salaryfarming.app.SalaryWidget`), Android `com.salaryfarming.app`(둘 다 같음). iOS 서명 팀 지정 완료.
-- Info.plist: `ITSAppUsesNonExemptEncryption = NO`.
+- Info.plist: `ITSAppUsesNonExemptEncryption = NO`, `NSPhotoLibraryUsageDescription`·`NSPhotoLibraryAddUsageDescription`(결산 이미지 저장. 앞의 것이 없으면 Transporter 가 90683 으로 거부).
+- 버전: `pubspec.yaml` `1.0.0+2`. 업로드마다 빌드 번호(+n)를 올린다. `flutter build ipa` → `build/ios/ipa/salary_farming.ipa` → Transporter.
 - 개인정보 처리방침: `docs/privacy/index.html`(GitHub Pages). 서버 없음, 수집 없음, 사진 저장 권한만 사용.
 - 홍보 이미지(`tool/appstore/marketing/`): src 원본(ChatGPT 생성) → `fit_marketing.dart`.
   - iPhone **1206×2622**: App Store Connect 'Dynamic Island 지원 iPhone(중형 디스플레이)' 칸은 1206×2622·1179×2556만 받는다. 1320×2868 은 "파일 크기가 유효하지 않습니다"로 거부됨.
@@ -179,11 +180,12 @@ art/source/                 app_icon.png, icons/(food_sheet.png, office_sheet.pn
   - 스타일: 3D 광택은 "AI 티 난다"고 거절됨 → 평면 스티커 스타일(도형 2~4개, 색 제한, 그라데이션·광택·그림자 없음)로 확정.
 - 앱 아이콘: `art/source/app_icon.png`(정사각형, 흰 배경) → `dart run tool/make_app_icon.dart`. iOS는 알파 없는 RGB, Android 적응형 아이콘은 흰 배경 + 투명 앞 그림(안전 영역 안).
 
-## 현재 상태 (2026-11-27 기준)
+## 현재 상태 (2026-11-29 기준)
 
-- 최근 커밋: 다크 테마, 결산 개편, 적립 효과, 브랜드 심볼·앱 아이콘, 월 누적 24시간, iOS 위젯, 번들 ID, 개인정보 페이지, 스토어 캡처·홍보 이미지, iOS 서명 팀.
-- 모든 변경 커밋됨(마지막: `dc9d6b1 CLAUDE.md 수정`, 그 전 `7c60d05 안드로이드 ID 변경`).
-- App Store Connect 앱 정보 입력 완료(1.0 제출 준비 중).
+- 모든 변경 커밋됨(마지막: `c2bbcb0 iOS 사진 권한 설명 추가, 빌드 번호 2`). 이 커밋에 iPhone·Android 3번 홍보 이미지 중간 시안 4개(`marketing/src/sf_*_3_v*.png`)가 같이 들어가 있음(앱과 무관).
+- App Store: 1.0 (빌드 2) 제출 → 2026-11-28 Guideline 2.1 정보 요청(실기기 화면 녹화, 앱 목적·사용법·외부 서비스·지역 차이·규제 여부).
+  2026-11-29 Resolution Center 회신 + 앱 심사 정보 메모(영어 답변 2,746자)·첨부(아이폰 녹화 71초) 저장 후 다시 제출 → **심사 대기 중**. 출시는 "자동으로 버전 출시"(승인 즉시 공개).
+  다음 심사에서 또 묻지 않도록 메모·첨부는 그대로 둔다.
 - Google Play Console: 앱 생성(com.salaryfarming.app, 무료, 한국어), 앱 콘텐츠 선언 전부(광고 없음, 데이터 수집 없음, 만 18세 이상, 전체이용가, 금융·건강 기능 없음, 판매자 상태 예), 스토어 설정(금융), 기본 등록정보(설명·아이콘·피처 그래픽·스크린샷 6장, AI 생성 라벨 지정) 완료.
   2026-11-27 비공개 테스트(Alpha) 1 (1.0.0) 검토 제출: 국가 대한민국. 승인 뒤 사용자가 테스터 Google 그룹을 직접 지정.
   남은 것: 테스터 12명 이상 14일 이상 비공개 테스트 → 프로덕션 신청.
@@ -191,6 +193,7 @@ art/source/                 app_icon.png, icons/(food_sheet.png, office_sheet.pn
 
 ## 남은 일 / 아이디어 (요청 시에만)
 
+- App Store 1.0 심사 결과 확인(거절되면 Resolution Center 메시지 대응).
 - Play 비공개 테스트(12명·14일) → 프로덕션 신청.
 - 자정을 넘기면 오늘 값이 0이 되는지 확인하는 테스트 추가(제안만 해 둠).
 - 월 누적이 달 중간 설정 변경을 이력대로 나눠 계산하지 않음(위 shortcut).
