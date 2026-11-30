@@ -138,7 +138,10 @@ void main() {
     await shot(tester, '03b_time_wheel');
     await tester.tap(find.text('취소'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('설정 완료'));
+    // 4번째 장: 급여일은 나중에 정한다.
+    await tester.tap(find.text('다음'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('나중에 설정'));
     await play(1000);
     await shot(tester, '04_onboard_loading');
     for (var i = 0; i < 6; i++) {

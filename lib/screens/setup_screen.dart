@@ -10,12 +10,13 @@ import '../salary_calculator.dart';
 import '../theme.dart';
 import '../widgets/benefit_glyph.dart';
 import '../widgets/brand_symbol.dart';
+import '../widgets/settings_steps.dart';
 import '../widgets/work_settings_form.dart';
 import 'intro_view.dart';
 
-enum _Step { intro, job, pay, time, loading, ready }
+enum _Step { intro, form, loading, ready }
 
-/// 첫 실행 온보딩. 소개 → 직업군 → 급여 → 근무 시간 → 세팅 중 → 시작 확인.
+/// 첫 실행 온보딩. 소개 → 직업군 → 급여 → 근무 시간 → 급여일(나중에 설정 가능) → 세팅 중 → 시작 확인.
 class SetupScreen extends StatefulWidget {
   const SetupScreen({super.key, required this.store, required this.onFinished});
 
@@ -29,6 +30,9 @@ class SetupScreen extends StatefulWidget {
 class _SetupScreenState extends State<SetupScreen> {
   final _draft = SettingsDraft();
   _Step _step = _Step.intro;
+
+  /// 입력 단계를 몇 번째 장부터 보여줄지(시작 확인에서 돌아오면 마지막 장).
+  int _formStart = 0;
   WorkSettings? _result;
   bool _forward = true;
   bool _saving = false;
@@ -45,41 +49,15 @@ class _SetupScreenState extends State<SetupScreen> {
     super.dispose();
   }
 
-  void _next() {
-    FocusScope.of(context).unfocus();
-    _forward = true;
-    switch (_step) {
-      case _Step.job:
-        setState(() => _step = _Step.pay);
-      case _Step.pay:
-        if (_draft.check(_draft.payError)) setState(() => _step = _Step.time);
-      case _Step.time:
-        if (_draft.check(_draft.validate)) {
-          setState(() {
-            _result = _draft.build();
-            _step = _Step.loading;
-          });
-        }
-      case _Step.intro:
-      case _Step.loading:
-      case _Step.ready:
-        break;
-    }
-  }
+  void _go(_Step step, {required bool forward}) => setState(() {
+    _forward = forward;
+    _step = step;
+  });
 
+  /// 시작 확인에서 이전을 누르면 입력 단계의 마지막 장(급여일)으로 돌아간다.
   void _back() {
-    FocusScope.of(context).unfocus();
-    _forward = false;
-    _draft.update(() {});
-    setState(() {
-      _step = switch (_step) {
-        _Step.job => _Step.intro,
-        _Step.pay => _Step.job,
-        _Step.time => _Step.pay,
-        _Step.ready => _Step.time,
-        _ => _step,
-      };
-    });
+    _formStart = SettingsStep.values.length - 1;
+    _go(_Step.form, forward: false);
   }
 
   Future<void> _start() async {
@@ -93,21 +71,35 @@ class _SetupScreenState extends State<SetupScreen> {
   @override
   Widget build(BuildContext context) {
     return PopScope(
+      // 입력 단계는 SettingsStepper 가 뒤로 가기를 직접 받는다.
       canPop: _step == _Step.intro,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _step != _Step.loading) _back();
+        if (!didPop && _step == _Step.ready) _back();
       },
       child: Scaffold(
         body: SafeArea(
-          child: _StepSwitcher(
+          child: StepSwitcher(
             forward: _forward,
             child: switch (_step) {
               _Step.intro => IntroView(
                 key: const ValueKey('intro'),
-                onDone: () => setState(() {
-                  _forward = true;
-                  _step = _Step.job;
-                }),
+                onDone: () {
+                  _formStart = 0;
+                  _go(_Step.form, forward: true);
+                },
+              ),
+              _Step.form => SettingsStepper(
+                key: const ValueKey('form'),
+                store: widget.store,
+                draft: _draft,
+                today: widget.store.now(),
+                initialIndex: _formStart,
+                doneLabel: '설정 완료',
+                onExit: () => _go(_Step.intro, forward: false),
+                onDone: (settings) {
+                  _result = settings;
+                  _go(_Step.loading, forward: true);
+                },
               ),
               _Step.loading => _LoadingView(
                 key: const ValueKey('loading'),
@@ -128,196 +120,10 @@ class _SetupScreenState extends State<SetupScreen> {
                 onStart: _start,
                 onBack: _back,
               ),
-              _ => KeyedSubtree(
-                key: const ValueKey('form'),
-                child: _buildFormStep(),
-              ),
             },
           ),
         ),
       ),
-    );
-  }
-
-  Widget _buildFormStep() {
-    final index = _step.index - _Step.job.index; // 0, 1, 2
-    final (kicker, title, subtitle) = switch (_step) {
-      _Step.job => ('직업', '어떤 일을 하세요?', '직업군에 맞춰 급여 계산 방식을 골라 드려요'),
-      _Step.pay => ('급여', '급여를 알려주세요', '세금은 월급파밍이 알아서 떼고 계산해요'),
-      _ => ('근무 시간', '언제 일하세요?', '출근부터 퇴근까지 월급이 자라요. 점심시간 포함 여부도 고를 수 있어요.'),
-    };
-
-    return ListenableBuilder(
-      listenable: _draft,
-      builder: (context, _) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 4, 20, 0),
-            child: Row(
-              children: [
-                IconButton(
-                  tooltip: '이전',
-                  onPressed: _back,
-                  icon: Icon(Icons.arrow_back, color: context.colors.ink),
-                ),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
-                    child: TweenAnimationBuilder<double>(
-                      tween: Tween(end: (index + 1) / 3),
-                      duration: const Duration(milliseconds: 450),
-                      curve: Curves.easeOutCubic,
-                      builder: (context, v, _) => LinearProgressIndicator(
-                        value: v,
-                        minHeight: 6,
-                        backgroundColor: context.colors.line,
-                        color: context.colors.salary,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Text(
-                  '${index + 1} / 3',
-                  style: TextStyle(
-                    color: context.colors.inkSoft,
-                    fontWeight: FontWeight.w600,
-                    fontFeatures: tabular,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: _StepSwitcher(
-              forward: _forward,
-              child: ListView(
-                key: ValueKey(_step),
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
-                children: [
-                  StaggerIn(
-                    index: 0,
-                    child: Text(
-                      kicker,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                        color: context.colors.fieldText,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  StaggerIn(
-                    index: 1,
-                    child: Text(
-                      title,
-                      style: const TextStyle(
-                        fontSize: 28,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  StaggerIn(
-                    index: 2,
-                    child: Text(
-                      subtitle,
-                      style: TextStyle(
-                        fontSize: 15,
-                        height: 1.5,
-                        color: context.colors.inkSoft,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 28),
-                  StaggerIn(
-                    index: 3,
-                    child: switch (_step) {
-                      _Step.job => JobTypePicker(draft: _draft),
-                      _Step.pay => PayFields(draft: _draft),
-                      _ => WorkTimeFields(draft: _draft),
-                    },
-                  ),
-                  AnimatedSize(
-                    duration: const Duration(milliseconds: 250),
-                    curve: Curves.easeOutCubic,
-                    alignment: Alignment.topCenter,
-                    child: _draft.error == null
-                        ? const SizedBox(width: double.infinity)
-                        : Padding(
-                            padding: const EdgeInsets.only(top: 16),
-                            child: ErrorBox(_draft.error!),
-                          ),
-                  ),
-                  if (_step == _Step.job) ...[
-                    const SizedBox(height: 20),
-                    Text(
-                      '입력한 내용은 이 기기에만 저장되고 어디로도 전송되지 않아요',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: context.colors.inkSoft,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-            child: FilledButton(
-              onPressed: _next,
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 200),
-                child: Text(
-                  _step == _Step.time ? '설정 완료' : '다음',
-                  key: ValueKey(_step == _Step.time),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// 단계가 바뀔 때 새 화면이 진행 방향에서 살짝 밀려 들어오며 나타난다.
-class _StepSwitcher extends StatelessWidget {
-  const _StepSwitcher({required this.forward, required this.child});
-
-  final bool forward;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 380),
-      reverseDuration: const Duration(milliseconds: 200),
-      switchInCurve: Curves.easeOutCubic,
-      switchOutCurve: Curves.easeIn,
-      layoutBuilder: (current, previous) => Stack(
-        alignment: Alignment.topCenter,
-        children: [...previous, ?current],
-      ),
-      transitionBuilder: (child, animation) {
-        final incoming = child.key == this.child.key;
-        final dx = forward == incoming ? 0.06 : -0.06;
-        return FadeTransition(
-          opacity: animation,
-          child: SlideTransition(
-            position: Tween(
-              begin: Offset(dx, 0),
-              end: Offset.zero,
-            ).animate(animation),
-            child: child,
-          ),
-        );
-      },
-      child: child,
     );
   }
 }

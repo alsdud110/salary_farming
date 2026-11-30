@@ -138,9 +138,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       return store.salaryOn(n, n);
     }
 
-    final monthExpected = SalaryCalculator.expectedInMonth(
+    // 누적 기간: 급여일을 정했으면 지난 급여일 ~ 이번 급여일, 아니면 이번 달 1일 ~ 말일.
+    final period = PayPeriod.of(settings.payday, now);
+    final periodExpected = SalaryCalculator.expectedInPeriod(
       settings,
-      now,
+      period,
     ).round();
     final todayRecords = store.recordsOn(now);
     final benefit = todayRecords.fold(0, (sum, r) => sum + r.amount);
@@ -184,12 +186,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             index: 3,
             child: _MonthCard(
               now: now,
-              // 월 누적은 근무 시간과 상관없이 한 달 내내 고르게 쌓인다.
-              // shortcut: 이번 달 중간에 급여 설정을 바꾸면 바뀐 설정으로 달 전체를 다시 계산함, 지난 날을 지키려면 설정 이력으로 나눠 계산
-              valueAt: () =>
-                  monthExpected *
-                  SalaryCalculator.monthElapsedRatio(store.now()),
-              expected: monthExpected,
+              period: period,
+              // 누적은 근무 시간과 상관없이 기간 내내 고르게 쌓인다.
+              // shortcut: 기간 중간에 급여 설정을 바꾸면 바뀐 설정으로 기간 전체를 다시 계산함, 지난 날을 지키려면 설정 이력으로 나눠 계산
+              valueAt: () => periodExpected * period.elapsedRatio(store.now()),
+              expected: periodExpected,
               growing: true,
             ),
           ),
@@ -694,15 +695,24 @@ class _PhaseChip extends StatelessWidget {
 String _mmdd(int month, int day) =>
     '${month.toString().padLeft(2, '0')}/${day.toString().padLeft(2, '0')}';
 
+/// 누적 카드 제목. 급여일을 정하지 않았으면 "11월 누적 월급".
+String periodTitle(PayPeriod period, DateTime now) => switch (period.cycle) {
+  null => '${now.month}월 누적 월급',
+  PayCycle.monthly => '이번 달 누적 월급',
+  PayCycle.weekly => '이번 주 누적 주급',
+};
+
 class _MonthCard extends StatelessWidget {
   const _MonthCard({
     required this.now,
+    required this.period,
     required this.valueAt,
     required this.expected,
     required this.growing,
   });
 
   final DateTime now;
+  final PayPeriod period;
   final double Function() valueAt;
   final int expected;
   final bool growing;
@@ -710,17 +720,27 @@ class _MonthCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ratio = expected <= 0 ? 0.0 : (valueAt() / expected).clamp(0.0, 1.0);
+    final last = period.lastShownDay;
     // 오늘의 근무와 같은 틀: 제목·% 줄, 같은 굵기의 막대, 아래 한 줄.
     return _ProgressSection(
-      title: '${now.month}월 누적 월급',
-      // 제목 옆에 이번 달 전체 기간을 흐리게 붙인다. 예: (11/01~11/30)
-      chip: Text(
-        '(${_mmdd(now.month, 1)}~${_mmdd(now.month, DateTime(now.year, now.month + 1, 0).day)})',
-        style: TextStyle(
-          fontSize: 13,
-          color: context.colors.inkSoft,
-          fontFeatures: tabular,
-        ),
+      title: periodTitle(period, now),
+      // 제목 옆에 기간을 흐리게 붙인다. 예: (11/01~11/30), (11/10~12/10)
+      // 급여일을 정했으면 급여일까지 남은 날도 붙인다.
+      chip: Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(
+            '(${_mmdd(period.start.month, period.start.day)}~${_mmdd(last.month, last.day)})',
+            style: TextStyle(
+              fontSize: 13,
+              color: context.colors.inkSoft,
+              fontFeatures: tabular,
+            ),
+          ),
+          if (period.cycle != null) _PaydayChip(period: period, now: now),
+        ],
       ),
       progress: ratio,
       primary: LiveAmount(
@@ -734,6 +754,36 @@ class _MonthCard extends StatelessWidget {
         ),
       ),
       secondary: '예상 실수령 ${won(expected)}',
+    );
+  }
+}
+
+/// 급여일까지 남은 날. 급여일 당일(=새 주기 첫날)은 "오늘 월급날"을 진하게 보여준다.
+class _PaydayChip extends StatelessWidget {
+  const _PaydayChip({required this.period, required this.now});
+
+  final PayPeriod period;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final isPayday = dateOnly(now) == period.start;
+    final word = period.cycle!.label;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      decoration: BoxDecoration(
+        color: isPayday ? context.colors.secondary : context.colors.shade,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        isPayday ? '오늘 $word날' : '$word날 D-${period.daysUntilEnd(now)}',
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w500,
+          color: isPayday ? context.colors.fieldText : context.colors.inkSoft,
+          fontFeatures: tabular,
+        ),
+      ),
     );
   }
 }

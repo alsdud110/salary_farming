@@ -33,6 +33,8 @@ class AppStore extends ChangeNotifier {
   static const _animationKey = 'farm_effect_animation';
   static const _hapticKey = 'farm_effect_haptic';
   static const _darkThemeKey = 'dark_theme';
+  static const _paydayAlertKey = 'payday_alert';
+  static const _paydayAlertMinuteKey = 'payday_alert_minute';
 
   final DateTime Function() _clock;
   SharedPreferences? _prefs;
@@ -44,6 +46,11 @@ class AppStore extends ChangeNotifier {
   bool _farmAnimation = true;
   bool _farmHaptic = true;
   bool _darkTheme = false;
+  bool _paydayAlert = false;
+  int _paydayAlertMinute = defaultPaydayAlertMinute;
+
+  /// 급여일 알림 기본 시각(오전 9시).
+  static const defaultPaydayAlertMinute = 9 * 60;
 
   DateTime now() => _clock();
 
@@ -63,6 +70,13 @@ class AppStore extends ChangeNotifier {
   /// 다크 테마를 쓰는지. 기본은 라이트(기기 설정을 따르지 않고 사용자가 고른다).
   bool get darkTheme => _darkTheme;
 
+  /// 급여일 아침에 "파밍한 월급이 들어오는 날" 알림을 보낼지. 기본 꺼짐(켤 때 권한을 묻는다).
+  /// 급여일을 지정하지 않았으면 켜져 있어도 보내지 않는다.
+  bool get paydayAlert => _paydayAlert;
+
+  /// 급여일 알림 시각(자정 기준 분).
+  int get paydayAlertMinute => _paydayAlertMinute;
+
   /// 홈에 놓는 순서: 사용 빈도가 높은 것부터.
   List<BenefitTemplate> get templatesByFrequency {
     final list = [..._templates];
@@ -78,6 +92,9 @@ class AppStore extends ChangeNotifier {
     _farmAnimation = _prefs!.getBool(_animationKey) ?? true;
     _farmHaptic = _prefs!.getBool(_hapticKey) ?? true;
     _darkTheme = _prefs!.getBool(_darkThemeKey) ?? false;
+    _paydayAlert = _prefs!.getBool(_paydayAlertKey) ?? false;
+    _paydayAlertMinute =
+        _prefs!.getInt(_paydayAlertMinuteKey) ?? defaultPaydayAlertMinute;
     final raw = _prefs!.getString(_key);
     if (raw == null) {
       _templates = [...defaultTemplates];
@@ -285,6 +302,21 @@ class AppStore extends ChangeNotifier {
     _darkTheme = !_darkTheme;
     notifyListeners();
     await _prefs?.setBool(_darkThemeKey, _darkTheme);
+  }
+
+  // ---- 급여일 알림 ----
+
+  /// 알림 켜고 끄기. 권한은 화면에서 먼저 받는다.
+  Future<void> setPaydayAlert(bool on) async {
+    _paydayAlert = on;
+    notifyListeners();
+    await _prefs?.setBool(_paydayAlertKey, on);
+  }
+
+  Future<void> setPaydayAlertMinute(int minute) async {
+    _paydayAlertMinute = minute;
+    notifyListeners();
+    await _prefs?.setInt(_paydayAlertMinuteKey, minute);
   }
 
   // ---- 초기화 ----

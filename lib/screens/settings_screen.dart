@@ -4,11 +4,14 @@ import '../app_store.dart';
 import '../format.dart';
 import '../models.dart';
 import '../motion.dart';
+import '../payday_notifications.dart';
 import '../theme.dart';
 import '../widgets/benefit_glyph.dart';
 import '../widgets/brand_symbol.dart';
 import '../widgets/template_sheet.dart';
 import '../widgets/theme_toggle_tile.dart';
+import '../widgets/time_wheel_sheet.dart';
+import '../widgets/settings_steps.dart';
 import '../widgets/work_settings_form.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -90,6 +93,29 @@ class SettingsScreen extends StatelessWidget {
                       ),
                     ),
                     const Divider(indent: 16, endIndent: 16),
+                    // 급여일만 바꿀 때 네 장을 다 넘기지 않게 따로 연다.
+                    ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 6,
+                      ),
+                      title: const Text(
+                        '급여 받는 날',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: Text(s.payday?.label ?? '아직 정하지 않았어요'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => EditSettingsScreen(
+                            store: store,
+                            steps: const [SettingsStep.payday],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const Divider(indent: 16, endIndent: 16),
                     ListTile(
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 16,
@@ -118,6 +144,8 @@ class SettingsScreen extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               _FarmEffectsCard(store: store),
+              const SizedBox(height: 12),
+              _PaydayAlertCard(store: store),
               const SizedBox(height: 24),
               Container(
                 padding: const EdgeInsets.all(16),
@@ -227,43 +255,132 @@ class _FarmEffectsCard extends StatelessWidget {
   }
 }
 
-/// 급여·근무 시간 수정.
-class EditSettingsScreen extends StatelessWidget {
-  const EditSettingsScreen({super.key, required this.store});
+/// 급여일 알림 켜고 끄기, 알림 시각. 급여일을 정하지 않았으면 켤 수 없다.
+class _PaydayAlertCard extends StatelessWidget {
+  const _PaydayAlertCard({required this.store});
 
   final AppStore store;
+
+  Future<void> _toggle(BuildContext context, bool on) async {
+    if (on && !await PaydayNotifications.requestPermission()) {
+      if (context.mounted) {
+        showAppToast(context, '기기 설정에서 월급파밍 알림을 허용해 주세요');
+      }
+      return;
+    }
+    await store.setPaydayAlert(on);
+  }
+
+  Future<void> _pickTime(BuildContext context) async {
+    final picked = await showTimeWheel(
+      context,
+      title: '알림 시간',
+      initialMinute: store.paydayAlertMinute,
+    );
+    if (picked != null) await store.setPaydayAlertMinute(picked);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final payday = store.currentSettings?.payday;
+    final word = payday?.cycle.label ?? '월급';
+    const padding = EdgeInsets.symmetric(horizontal: 16, vertical: 6);
+    return Card(
+      child: Column(
+        children: [
+          SwitchListTile(
+            key: const ValueKey('paydayAlert'),
+            contentPadding: padding,
+            title: Text(
+              '$word날 알림',
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            subtitle: Text(
+              payday == null
+                  ? '위의 급여 받는 날을 정하면 켤 수 있어요'
+                  : '${payday.label} 파밍한 $word이 들어오는 날을 알려 드려요',
+            ),
+            value: payday != null && store.paydayAlert,
+            onChanged: payday == null ? null : (v) => _toggle(context, v),
+          ),
+          if (payday != null && store.paydayAlert) ...[
+            const Divider(indent: 16, endIndent: 16),
+            ListTile(
+              contentPadding: padding,
+              title: const Text(
+                '알림 시간',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    clock(store.paydayAlertMinute),
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: tabular,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(Icons.chevron_right, color: context.colors.inkSoft),
+                ],
+              ),
+              onTap: () => _pickTime(context),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// 급여·근무 시간 수정. 온보딩처럼 한 장에 하나씩 고르고 마지막 장에서 저장한다.
+/// [steps] 로 급여일 한 장만 열 수도 있다.
+class EditSettingsScreen extends StatefulWidget {
+  const EditSettingsScreen({
+    super.key,
+    required this.store,
+    this.steps = SettingsStep.values,
+  });
+
+  final AppStore store;
+  final List<SettingsStep> steps;
+
+  @override
+  State<EditSettingsScreen> createState() => _EditSettingsScreenState();
+}
+
+class _EditSettingsScreenState extends State<EditSettingsScreen> {
+  late final _draft = SettingsDraft(widget.store.currentSettings);
+
+  @override
+  void dispose() {
+    _draft.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save(WorkSettings settings) async {
+    final navigator = Navigator.of(context);
+    await widget.store.saveSettings(settings);
+    if (!mounted) return;
+    // 앱 맨 위 레이어에 띄우므로 화면을 닫아도 토스트는 남는다.
+    showAppToast(context, '저장했어요. 오늘부터 새 기준으로 계산해요.');
+    navigator.pop();
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('급여와 근무 시간')),
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-          children: [
-            Text(
-              '바꾼 설정은 오늘부터 적용돼요. 어제까지의 급여 기록은 그대로예요.',
-              style: TextStyle(
-                fontSize: 13,
-                height: 1.5,
-                color: context.colors.inkSoft,
-              ),
-            ),
-            const SizedBox(height: 20),
-            WorkSettingsForm(
-              initial: store.currentSettings,
-              submitLabel: '저장',
-              today: store.now(),
-              onSubmit: (settings) async {
-                final navigator = Navigator.of(context);
-                await store.saveSettings(settings);
-                if (!context.mounted) return;
-                // 앱 맨 위 레이어에 띄우므로 화면을 닫아도 토스트는 남는다.
-                showAppToast(context, '저장했어요. 오늘부터 새 기준으로 계산해요.');
-                navigator.pop();
-              },
-            ),
-          ],
+        child: SettingsStepper(
+          store: widget.store,
+          draft: _draft,
+          today: widget.store.now(),
+          steps: widget.steps,
+          doneLabel: '저장',
+          onDone: _save,
+          onExit: () => Navigator.of(context).pop(),
         ),
       ),
     );

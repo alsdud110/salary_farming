@@ -19,6 +19,8 @@ struct PayMonth: Decodable {
   let start: Double
   let end: Double
   let expected: Double
+  /// 위젯 제목("11월 누적 월급", "이번 주 누적 주급"). 예전 앱이 쓴 데이터에는 없다.
+  let title: String?
 
   var startDate: Date { Date(timeIntervalSince1970: start) }
   var endDate: Date { Date(timeIntervalSince1970: end) }
@@ -94,7 +96,7 @@ struct SalaryWidgetView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      Text("\(Calendar.current.component(.month, from: entry.date))월 누적 월급")
+      Text(entry.month?.title ?? "\(Calendar.current.component(.month, from: entry.date))월 누적 월급")
         .font(.custom("Pretendard-Regular", size: 13))
         .foregroundStyle(.white.opacity(0.85))
       Spacer(minLength: 4)

@@ -157,7 +157,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('다음'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('설정 완료'));
+      // 4번째 장: 급여일은 나중에 정한다.
+      await tester.tap(find.text('다음'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('나중에 설정'));
       for (var i = 0; i < 8; i++) {
         await tester.pump(const Duration(milliseconds: 700));
       }

@@ -50,6 +50,57 @@ enum PayBasis {
       this == PayBasis.monthlyGross;
 }
 
+/// 급여를 받는 주기.
+enum PayCycle {
+  monthly('월급'),
+  weekly('주급');
+
+  const PayCycle(this.label);
+  final String label;
+}
+
+/// 급여 받는 날. 누적 기간이 이 날을 기준으로 끊긴다.
+/// - 월급: 매달 [day]일(1~31, 그 달에 없는 날이면 말일). 지난 월급날부터 이번 월급날까지.
+/// - 주급: 매주 [day]요일(1=월~7=일). 지난 주급날부터 이번 주급날까지.
+class Payday {
+  const Payday.monthly(this.day) : cycle = PayCycle.monthly;
+  const Payday.weekly(this.day) : cycle = PayCycle.weekly;
+
+  final PayCycle cycle;
+  final int day;
+
+  /// 매달 말일을 뜻하는 값. 31일이 없는 달은 그 달 마지막 날로 맞춘다.
+  static const lastDay = 31;
+
+  String get label => switch (cycle) {
+    PayCycle.monthly => day >= lastDay ? '매달 말일' : '매달 $day일',
+    PayCycle.weekly => '매주 ${_weekdayNames[day - 1]}요일',
+  };
+
+  static const _weekdayNames = ['월', '화', '수', '목', '금', '토', '일'];
+
+  @override
+  bool operator ==(Object other) =>
+      other is Payday && other.cycle == cycle && other.day == day;
+
+  @override
+  int get hashCode => Object.hash(cycle, day);
+
+  Map<String, dynamic> toJson() => {'cycle': cycle.name, 'day': day};
+
+  /// 읽을 수 없는 값이면 null(급여일 지정 안 함).
+  static Payday? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final day = j['day'];
+    if (day is! int) return null;
+    return switch (j['cycle']) {
+      'monthly' when day >= 1 && day <= lastDay => Payday.monthly(day),
+      'weekly' when day >= 1 && day <= 7 => Payday.weekly(day),
+      _ => null,
+    };
+  }
+}
+
 /// 2026년 최저시급.
 const minimumWage2026 = 10320;
 
@@ -68,6 +119,7 @@ class WorkSettings {
     required this.breakStartMinute,
     required this.breakEndMinute,
     this.paidBreak = true,
+    this.payday,
   });
 
   final JobType jobType;
@@ -98,6 +150,9 @@ class WorkSettings {
   /// - 켜짐: 출근부터 퇴근까지 쭉 쌓인다. 시급은 휴게시간도 근무 시간으로 친다.
   /// - 꺼짐: 휴게시간에는 멈춘다. 시급은 휴게시간을 빼고 계산한다.
   final bool paidBreak;
+
+  /// 급여 받는 날. null 이면 지정하지 않은 것으로, 누적 기간은 달력의 한 달(1일~말일).
+  final Payday? payday;
 
   bool get hasBreak => breakEndMinute > breakStartMinute;
   int get breakMinutes => hasBreak ? breakEndMinute - breakStartMinute : 0;
@@ -166,6 +221,7 @@ class WorkSettings {
     'breakStartMinute': breakStartMinute,
     'breakEndMinute': breakEndMinute,
     'paidBreak': paidBreak,
+    if (payday != null) 'payday': payday!.toJson(),
   };
 
   factory WorkSettings.fromJson(Map<String, dynamic> j) {
@@ -196,6 +252,7 @@ class WorkSettings {
       breakEndMinute: j['breakEndMinute'] as int,
       // 이 값이 없던 예전 설정도 켜짐(휴게시간에도 쌓임)으로 읽는다.
       paidBreak: j['paidBreak'] as bool? ?? true,
+      payday: Payday.fromJson(j['payday']),
     );
   }
 }

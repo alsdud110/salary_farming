@@ -658,6 +658,7 @@ class _StatsDemoState extends State<_StatsDemo>
                   amounts: _amounts,
                   workDays: _workDays,
                   reveal: _segment(t, 0, 0.9),
+                  sundayFirst: true,
                 ),
               ],
             );

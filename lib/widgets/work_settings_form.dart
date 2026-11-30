@@ -21,6 +21,7 @@ class SettingsDraft extends ChangeNotifier {
       end = s?.endMinute ?? 18 * 60,
       hasBreak = s?.hasBreak ?? true,
       paidBreak = s?.paidBreak ?? true,
+      payday = s?.payday,
       breakStart = s != null && s.hasBreak ? s.breakStartMinute : 12 * 60,
       breakEnd = s != null && s.hasBreak ? s.breakEndMinute : 13 * 60;
 
@@ -35,6 +36,9 @@ class SettingsDraft extends ChangeNotifier {
 
   /// 휴게시간에도 급여가 쌓이는지.
   bool paidBreak;
+
+  /// 급여 받는 날. null 이면 지정 안 함(달력의 한 달로 누적).
+  Payday? payday;
   int breakStart;
   int breakEnd;
 
@@ -107,73 +111,13 @@ class SettingsDraft extends ChangeNotifier {
     breakStartMinute: hasBreak ? breakStart : 0,
     breakEndMinute: hasBreak ? breakEnd : 0,
     paidBreak: paidBreak,
+    payday: payday,
   );
 
   @override
   void dispose() {
     amount.dispose();
     super.dispose();
-  }
-}
-
-/// 설정 수정 화면에서 쓰는 한 장짜리 폼.
-class WorkSettingsForm extends StatefulWidget {
-  const WorkSettingsForm({
-    super.key,
-    this.initial,
-    required this.submitLabel,
-    required this.onSubmit,
-    required this.today,
-  });
-
-  final WorkSettings? initial;
-  final String submitLabel;
-  final ValueChanged<WorkSettings> onSubmit;
-  final DateTime today;
-
-  @override
-  State<WorkSettingsForm> createState() => _WorkSettingsFormState();
-}
-
-class _WorkSettingsFormState extends State<WorkSettingsForm> {
-  late final SettingsDraft _draft = SettingsDraft(widget.initial);
-
-  @override
-  void dispose() {
-    _draft.dispose();
-    super.dispose();
-  }
-
-  void _submit() {
-    if (!_draft.check(_draft.validate)) return;
-    widget.onSubmit(_draft.build());
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: _draft,
-      builder: (context, _) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const FieldLabel('직업군'),
-          JobTypePicker(draft: _draft),
-          const SizedBox(height: 28),
-          PayFields(draft: _draft),
-          const SizedBox(height: 28),
-          WorkTimeFields(draft: _draft),
-          const SizedBox(height: 20),
-          if (_draft.validate() == null)
-            BasisCard(settings: _draft.build(), today: widget.today),
-          if (_draft.error != null) ...[
-            const SizedBox(height: 12),
-            ErrorBox(_draft.error!),
-          ],
-          const SizedBox(height: 20),
-          FilledButton(onPressed: _submit, child: Text(widget.submitLabel)),
-        ],
-      ),
-    );
   }
 }
 
@@ -677,6 +621,114 @@ class WorkTimeFields extends StatelessWidget {
   }
 }
 
+/// 급여 받는 날 고르기: 월급(매달 n일) / 주급(매주 n요일). 아무것도 고르지 않으면 지정 안 함.
+/// 고르면 홈의 누적 기간이 지난 급여일 ~ 이번 급여일로 바뀐다.
+class PaydayFields extends StatelessWidget {
+  const PaydayFields({super.key, required this.draft, required this.today});
+
+  final SettingsDraft draft;
+  final DateTime today;
+
+  /// 월급날 휠 목록: 1일 ~ 30일, 말일.
+  static final _monthDays = [
+    for (var d = 1; d < Payday.lastDay; d++) '$d일',
+    '말일',
+  ];
+
+  Future<void> _pickMonthDay(BuildContext context, int current) async {
+    final picked = await showListWheel(
+      context,
+      title: '월급날',
+      items: _monthDays,
+      initialIndex: current - 1,
+    );
+    if (picked == null) return;
+    draft.update(() => draft.payday = Payday.monthly(picked + 1));
+  }
+
+  String _mmdd(DateTime d) =>
+      '${d.month.toString().padLeft(2, '0')}/${d.day.toString().padLeft(2, '0')}';
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: draft,
+      builder: (context, _) {
+        final payday = draft.payday;
+        final period = PayPeriod.of(payday, today);
+        final last = period.lastShownDay;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const FieldLabel('급여 주기'),
+            SegmentedButton<PayCycle>(
+              showSelectedIcon: false,
+              // 고른 것을 다시 누르면 지정 안 함으로 돌아간다.
+              emptySelectionAllowed: true,
+              segments: const [
+                ButtonSegment(value: PayCycle.monthly, label: Text('월급')),
+                ButtonSegment(value: PayCycle.weekly, label: Text('주급')),
+              ],
+              selected: {?payday?.cycle},
+              onSelectionChanged: (v) => draft.update(() {
+                draft.payday = switch (v.firstOrNull) {
+                  null => null,
+                  // 처음 고르면 흔한 날로 채워 두고, 고칠 수 있게 한다.
+                  PayCycle.monthly => const Payday.monthly(25),
+                  PayCycle.weekly => const Payday.weekly(5),
+                };
+              }),
+            ),
+            if (payday?.cycle == PayCycle.monthly) ...[
+              const SizedBox(height: 16),
+              Card(
+                child: _TimeRowText(
+                  key: const ValueKey('monthPayday'),
+                  label: '월급날',
+                  value: payday!.label,
+                  onTap: () => _pickMonthDay(context, payday.day),
+                ),
+              ),
+            ],
+            if (payday?.cycle == PayCycle.weekly) ...[
+              const SizedBox(height: 28),
+              const FieldLabel('주급 받는 요일'),
+              Row(
+                children: [
+                  for (var d = 1; d <= 7; d++) ...[
+                    if (d > 1) const SizedBox(width: 8),
+                    Expanded(
+                      child: _DayToggle(
+                        label: weekdayLabels[d - 1],
+                        selected: payday!.day == d,
+                        onTap: () =>
+                            draft.update(() => draft.payday = Payday.weekly(d)),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ],
+            const SizedBox(height: 12),
+            Text(
+              payday == null
+                  ? '고르지 않으면 누적 월급은 매달 1일부터 말일까지 쌓여요'
+                  : '지금은 ${_mmdd(period.start)}~${_mmdd(last)} 기간이에요. '
+                        '${payday.cycle.label}날에 다 차고 그날부터 새로 쌓여요',
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.5,
+                color: context.colors.inkSoft,
+                fontFeatures: tabular,
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
 /// 급여가 어떤 기준으로 계산되는지 보여주는 카드.
 class BasisCard extends StatelessWidget {
   const BasisCard({super.key, required this.settings, required this.today});
@@ -972,6 +1024,24 @@ class _TimeRow extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  Widget build(BuildContext context) =>
+      _TimeRowText(label: label, value: clock(value), onTap: onTap);
+}
+
+/// 이름 · 값 > 한 줄. 누르면 휠 시트가 열린다.
+class _TimeRowText extends StatelessWidget {
+  const _TimeRowText({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.onTap,
+  });
+
+  final String label;
+  final String value;
+  final VoidCallback onTap;
+
+  @override
   Widget build(BuildContext context) {
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 16),
@@ -980,7 +1050,7 @@ class _TimeRow extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            clock(value),
+            value,
             style: const TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w600,

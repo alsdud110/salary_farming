@@ -493,7 +493,10 @@ void main() {
 
       // 3. 근무 시간 (기본 9~18시, 점심 12~13시)
       expect(find.text('언제 일하세요?'), findsOneWidget);
-      await tester.tap(find.text('설정 완료'));
+      // 4번째 장: 급여일은 나중에 정한다.
+      await tester.tap(find.text('다음'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('나중에 설정'));
       await tester.pump();
 
       // 4. 세팅 중
@@ -556,7 +559,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('다음'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('설정 완료'));
+      // 4번째 장: 급여일은 나중에 정한다.
+      await tester.tap(find.text('다음'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('나중에 설정'));
       for (var i = 0; i < 6; i++) {
         await tester.pump(const Duration(milliseconds: 700));
       }

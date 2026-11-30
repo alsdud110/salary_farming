@@ -44,7 +44,11 @@ class FarmField extends StatelessWidget {
     this.lastDay,
     this.today,
     this.reveal = 1,
+    this.sundayFirst = false,
   });
+
+  /// 달력을 일요일부터 그릴지(일~토). 기본은 월요일부터(월~일).
+  final bool sundayFirst;
 
   /// 그 달의 아무 날.
   final DateTime month;
@@ -69,7 +73,11 @@ class FarmField extends StatelessWidget {
     final c = context.colors;
     final first = DateTime(month.year, month.month, 1);
     final days = DateTime(month.year, month.month + 1, 0).day;
-    final lead = first.weekday - 1; // 월요일 시작
+    // 첫 주 앞에 비워 둘 칸 수. weekday 는 1(월)~7(일).
+    final lead = sundayFirst ? first.weekday % 7 : first.weekday - 1;
+    final labels = sundayFirst
+        ? ['일', ...weekdayLabels.take(6)]
+        : weekdayLabels;
     final max = amounts.fold(0, math.max);
     final farmed = amounts.where((a) => a > 0).length;
     final rows = ((lead + days) / 7).ceil();
@@ -124,7 +132,7 @@ class FarmField extends StatelessWidget {
         children: [
           Row(
             children: [
-              for (final w in weekdayLabels)
+              for (final w in labels)
                 Expanded(
                   child: Text(
                     w,

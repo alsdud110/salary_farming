@@ -17,7 +17,7 @@
 
 ```bash
 flutter analyze                                        # 경고 0 유지
-flutter test                                           # 단위·위젯 테스트 (현재 97개 통과)
+flutter test                                           # 단위·위젯 테스트 (현재 111개 통과)
 flutter test tool/screenshot_test.dart --update-goldens    # 화면 캡처 → tool/shots/*.png (라이트·다크)
 flutter test tool/appstore_shots_test.dart --update-goldens # 스토어용 실제 화면 캡처 → tool/appstore/{iphone,ipad}/
 dart run tool/fit_marketing.dart                       # 홍보 이미지 규격 맞추기 → tool/appstore/marketing/*
@@ -41,7 +41,8 @@ lib/
   salary_calculator.dart    하루치·오늘 누적·근무 진행률·근무 상태(WorkPhase)·isGrowing·monthElapsedRatio
   app_store.dart            저장/불러오기, 기간 합계, 적립·삭제, 설정 이력, 파밍 효과(애니메이션·햅틱)·다크 테마 설정
   period.dart               결산 기간(일·주·월·연), 파밍 일지 한마디(buildInsights, 급여 숨김 옵션)
-  home_widget_sync.dart     iOS 위젯에 앞으로 3달치 예상 실수령을 넘김(MethodChannel 'salary_farming/widget')
+  home_widget_sync.dart     iOS 위젯에 앞으로 급여 주기별 예상 실수령·제목을 넘김(월 3주기/주급 13주기, MethodChannel 'salary_farming/widget')
+  payday_notifications.dart 급여일 알림 예약(권한 요청, 앞으로 6번치)
   benefit_icons.dart        혜택 아이콘 32종(저장 키=이모지 문자열, 파일명, 대체 아이콘, 고유색)
   default_templates.dart    기본 혜택 12개, 아이콘 고르기 목록
   theme.dart                Money Green 디자인 토큰(AppColors 고정색, AppPalette 라이트/다크, AppRadius, surfaceBox)
@@ -50,14 +51,15 @@ lib/
   screens/
     splash_screen.dart      브랜드 심볼 + 이름 fade in
     intro_view.dart         소개 3장(실시간 월급 데모, 혜택 톡톡 데모, 파밍 밭이 채워지는 결산 데모)
-    setup_screen.dart       온보딩: 소개 → 직업 → 급여 → 근무 시간 → "월급 계산표 만드는 중" → 시작
+    setup_screen.dart       온보딩: 소개 → 입력 4장(직업·급여·근무 시간·급여일, 급여일은 "나중에 설정" 가능) → "월급 계산표 만드는 중" → 시작
     root_screen.dart        하단 탭(오늘 / 수확 결산 / 설정), 아이콘 미리 불러오기
     home_screen.dart        홈(아래 "홈 구성")
     stats_screen.dart       수확 결산(일·주·월·연), 파밍 수익 중심 카드, 기간별 그림, 파밍 일지, 혜택 순위
     share_screen.dart       결산 이미지(파밍 수익만 / 전체 수익 선택, 저장·공유)
     settings_screen.dart    급여·근무 시간 수정, 혜택 템플릿 관리, 파밍 효과, 테마 바꾸기, 데이터 지우기, 앱 정보
   widgets/
-    work_settings_form.dart SettingsDraft + 직업 선택·급여 입력·근무 시간 입력·계산 기준 카드
+    work_settings_form.dart SettingsDraft + 직업 선택·급여 입력·근무 시간 입력·급여일 입력·계산 기준 카드
+    settings_steps.dart     입력을 한 장씩 넘기는 SettingsStepper(온보딩·설정 수정 공용, 설정의 "급여 받는 날"은 급여일 한 장만)
     time_wheel_sheet.dart   아이폰 알람식 시간 휠 시트
     template_sheet.dart     혜택 만들기/고치기 시트
     benefit_glyph.dart      혜택 아이콘(PNG 있으면 그림, 없으면 고유색 아이콘), 미리 불러오기
@@ -96,8 +98,13 @@ art/source/                 app_icon.png, icons/(food_sheet.png, office_sheet.pn
 - **하루치**: 월 금액 ÷ 그 달 근무일 수. 시급 = 시급 × 급여가 쌓이는 시간.
 - **두 가지 누적이 다르게 쌓인다**:
   - **오늘의 총 수확·기본 수익·근무 진행률** = 근무 시간 기준. 출근~퇴근 동안만 오르고, 출근 전·퇴근 후·쉬는 날은 멈춤.
-  - **n월 누적 월급(홈)·iOS 위젯** = 예상 실수령 × 이번 달이 지난 비율(`SalaryCalculator.monthElapsedRatio`). **밤·주말·자는 동안에도 24시간 고르게** 오른다(스토어 부제 "자는 동안에도 자라는 월급"의 근거).
-    shortcut: 달 중간에 급여 설정을 바꾸면 바뀐 설정으로 그 달 전체를 다시 계산한다.
+  - **누적 월급(홈)·iOS 위젯** = 주기 예상 실수령(`expectedInPeriod`) × 주기가 지난 비율(`PayPeriod.elapsedRatio`). **밤·주말·자는 동안에도 24시간 고르게** 오른다(스토어 부제 "자는 동안에도 자라는 월급"의 근거).
+    주기(`PayPeriod.of(settings.payday, now)`)는 급여 받는 날(`WorkSettings.payday`, 온보딩 4번째 장 또는 설정의 "급여 받는 날")을 따른다:
+    - 지정 안 함(기본, 예전 데이터): 달력의 한 달, 제목 "n월 누적 월급 (11/01~11/30)".
+    - 월급 n일(1~30, 말일=31 → 그 달에 없으면 말일): 지난 월급날 0시 ~ 이번 월급날 0시, 제목 "이번 달 누적 월급 (11/10~12/10)" + "월급날 D-n". 월급날 당일은 새 주기 첫날("오늘 월급날"). 예상액 = 월 실수령(시급·일당은 기간 근무일 하루치 합).
+    - 주급 n요일: 지난 그 요일 ~ 이번 그 요일(11/26~12/03), "이번 주 누적 주급". 예상액 = 기간 근무일 하루치 합.
+    shortcut: 주기 중간에 급여 설정을 바꾸면 바뀐 설정으로 주기 전체를 다시 계산한다.
+  - **급여일 알림**(`lib/payday_notifications.dart`, flutter_local_notifications 22.x — 23 은 compileSdk 37 필요): 설정의 "월급날/주급날 알림"(급여일이 없으면 못 켬, 켤 때 권한 요청), 알림 시간(기본 오전 9:00). 앞으로 6번치를 기기 안에서 예약(inexact, 정확한 알람 권한 없음), 앱을 열 때·설정이 바뀔 때·하루 한 번 다시 예약. 문구 "오늘은 월급날이에요 / 파밍한 월급이 들어오는 날이에요!"(사용자가 정한 문구, 금액은 잠금 화면 노출 때문에 넣지 않음). 알림 아이콘 `drawable-*/ic_notification`(`dart run tool/make_notification_icon.dart`, `res/raw/keep.xml` 로 보존).
   - 수확 결산의 기본 수익(`AppStore.monthSalary` 등)은 날짜별 하루치 합(근무 시간 기준)이다.
 - **휴게시간에도 급여 쌓기(paidBreak)**: 사용자가 켜고 끈다, 기본 켜짐(예전 저장 데이터도 켜짐으로 읽음).
   켜짐 = 출근~퇴근 내내 고르게 쌓임(시급은 휴게시간도 시급으로 침). 꺼짐 = 휴게 중 멈춤(시급은 휴게 제외).
@@ -111,7 +118,7 @@ art/source/                 app_icon.png, icons/(food_sheet.png, office_sheet.pn
 1. 브랜드 심볼 + "월급파밍", 날짜, 오른쪽 설정 버튼(설정 탭으로 이동)
 2. 초록 메인 카드: 오늘의 총 수확(+ 살아 있는 점), "매초 +x원씩 자라는 중", 기본 수익 / 파밍 수익(골드, 0이면 '+' 없음). 적립하면 파밍 수익이 카운트업
 3. 오늘의 근무: 상태 칩, %, 막대, "퇴근까지 n시간 n분" · 근무 시간(근무 없는 날은 근무 시간 숨김, 막대는 숨기지 않음)
-4. n월 누적 월급 (mm/01~mm/말일): 오늘의 근무와 **같은 틀(_ProgressSection)**, "x원 쌓였어요" · 예상 실수령. 24시간 오름
+4. 누적 월급 (급여 주기, 위 계산 규칙): 오늘의 근무와 **같은 틀(_ProgressSection)**, 기간 + 급여일 D-n 칩, "x원 쌓였어요" · 예상 실수령. 24시간 오름
 5. 무엇을 파밍했나요? + 전체 보기(전체 혜택 시트) — 홈에는 3칸만(기본: 탕비실 커피·점심 식대·탕비실 간식). 탭=바로 적립(동전 효과·햅틱·스낵바 "취소"), 길게=고치기
 6. 노란 "직접 추가" 버튼 → 내 혜택 만들기 시트
 7. 오늘의 파밍 일지(오늘 기록, X로 삭제)
@@ -165,7 +172,7 @@ art/source/                 app_icon.png, icons/(food_sheet.png, office_sheet.pn
 - 번들 ID: iOS `com.salaryfarming.app`(위젯 `com.salaryfarming.app.SalaryWidget`), Android `com.salaryfarming.app`(둘 다 같음). iOS 서명 팀 지정 완료.
 - Info.plist: `ITSAppUsesNonExemptEncryption = NO`, `NSPhotoLibraryUsageDescription`·`NSPhotoLibraryAddUsageDescription`(결산 이미지 저장. 앞의 것이 없으면 Transporter 가 90683 으로 거부).
 - 버전: `pubspec.yaml` `1.0.0+2`. 업로드마다 빌드 번호(+n)를 올린다. `flutter build ipa` → `build/ios/ipa/salary_farming.ipa` → Transporter.
-- 개인정보 처리방침: `docs/privacy/index.html`(GitHub Pages). 서버 없음, 수집 없음, 사진 저장 권한만 사용.
+- 개인정보 처리방침: `docs/privacy/index.html`(GitHub Pages). 서버 없음, 수집 없음, 권한은 사진 저장·알림(급여일 알림을 켤 때만).
 - 홍보 이미지(`tool/appstore/marketing/`): src 원본(ChatGPT 생성) → `fit_marketing.dart`.
   - iPhone **1206×2622**: App Store Connect 'Dynamic Island 지원 iPhone(중형 디스플레이)' 칸은 1206×2622·1179×2556만 받는다. 1320×2868 은 "파일 크기가 유효하지 않습니다"로 거부됨.
   - iPad 13" 2064×2752, Android 휴대폰 1080×1920, 피처 그래픽 1024×500.
@@ -189,7 +196,7 @@ art/source/                 app_icon.png, icons/(food_sheet.png, office_sheet.pn
 - Google Play Console: 앱 생성(com.salaryfarming.app, 무료, 한국어), 앱 콘텐츠 선언 전부(광고 없음, 데이터 수집 없음, 만 18세 이상, 전체이용가, 금융·건강 기능 없음, 판매자 상태 예), 스토어 설정(금융), 기본 등록정보(설명·아이콘·피처 그래픽·스크린샷 6장, AI 생성 라벨 지정) 완료.
   2026-11-27 비공개 테스트(Alpha) 1 (1.0.0) 검토 제출: 국가 대한민국. 승인 뒤 사용자가 테스터 Google 그룹을 직접 지정.
   남은 것: 테스터 12명 이상 14일 이상 비공개 테스트 → 프로덕션 신청.
-- `flutter analyze` 경고 0, 테스트 97개 통과.
+- `flutter analyze` 경고 0, 테스트 111개 통과.
 
 ## 남은 일 / 아이디어 (요청 시에만)
 

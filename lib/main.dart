@@ -5,6 +5,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'app_store.dart';
 import 'home_widget_sync.dart';
 import 'motion.dart';
+import 'payday_notifications.dart';
 import 'screens/root_screen.dart';
 import 'screens/setup_screen.dart';
 import 'screens/splash_screen.dart';
@@ -16,7 +17,12 @@ Future<void> main() async {
   await store.load();
   // 설정·데이터가 바뀔 때마다 홈 화면 위젯에도 알린다.
   syncHomeWidget(store);
-  store.addListener(() => syncHomeWidget(store));
+  // 급여일 알림도 앞으로 몇 번치를 다시 예약한다(설정이 같으면 건너뜀).
+  PaydayNotifications.sync(store);
+  store.addListener(() {
+    syncHomeWidget(store);
+    PaydayNotifications.sync(store);
+  });
   runApp(SalaryFarmingApp(store: store, splash: true));
 }
 
