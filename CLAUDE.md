@@ -171,7 +171,7 @@ art/source/                 app_icon.png, icons/(food_sheet.png, office_sheet.pn
 - 카테고리: 주 **금융**(세금·실수령 계산이 핵심, "월급 계산기" 검색 기대와 맞음). 보조는 생산성으로 입력돼 있으나 라이프스타일을 추천해 둠(탕비실 혜택·공유 같은 재미 쪽). Google Play 는 금융 하나.
 - 번들 ID: iOS `com.salaryfarming.app`(위젯 `com.salaryfarming.app.SalaryWidget`), Android `com.salaryfarming.app`(둘 다 같음). iOS 서명 팀 지정 완료.
 - Info.plist: `ITSAppUsesNonExemptEncryption = NO`, `NSPhotoLibraryUsageDescription`·`NSPhotoLibraryAddUsageDescription`(결산 이미지 저장. 앞의 것이 없으면 Transporter 가 90683 으로 거부).
-- 버전: `pubspec.yaml` `1.0.0+2`. 업로드마다 빌드 번호(+n)를 올린다. `flutter build ipa` → `build/ios/ipa/salary_farming.ipa` → Transporter.
+- 버전: `pubspec.yaml` `1.1.0+3`(급여일·알림 추가). App Store 심사 중인 1.0 은 빌드 2. 업로드마다 빌드 번호(+n)를 올린다. `flutter build ipa` → `build/ios/ipa/salary_farming.ipa` → Transporter.
 - 개인정보 처리방침: `docs/privacy/index.html`(GitHub Pages). 서버 없음, 수집 없음, 권한은 사진 저장·알림(급여일 알림을 켤 때만).
 - 홍보 이미지(`tool/appstore/marketing/`): src 원본(ChatGPT 생성) → `fit_marketing.dart`.
   - iPhone **1206×2622**: App Store Connect 'Dynamic Island 지원 iPhone(중형 디스플레이)' 칸은 1206×2622·1179×2556만 받는다. 1320×2868 은 "파일 크기가 유효하지 않습니다"로 거부됨.
@@ -195,6 +195,7 @@ art/source/                 app_icon.png, icons/(food_sheet.png, office_sheet.pn
   다음 심사에서 또 묻지 않도록 메모·첨부는 그대로 둔다.
 - Google Play Console: 앱 생성(com.salaryfarming.app, 무료, 한국어), 앱 콘텐츠 선언 전부(광고 없음, 데이터 수집 없음, 만 18세 이상, 전체이용가, 금융·건강 기능 없음, 판매자 상태 예), 스토어 설정(금융), 기본 등록정보(설명·아이콘·피처 그래픽·스크린샷 6장, AI 생성 라벨 지정) 완료.
   2026-11-27 비공개 테스트(Alpha) 1 (1.0.0) 검토 제출: 국가 대한민국. 승인 뒤 사용자가 테스터 Google 그룹을 직접 지정.
+  2026-11-30 비공개 테스트에 1.1.0 (3) AAB 업로드·심사 제출(급여일·월급날 알림).
   남은 것: 테스터 12명 이상 14일 이상 비공개 테스트 → 프로덕션 신청.
 - `flutter analyze` 경고 0, 테스트 111개 통과.
 

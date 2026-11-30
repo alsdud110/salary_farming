@@ -195,7 +195,7 @@ class SettingsScreen extends StatelessWidget {
                   ),
                   SizedBox(height: 2),
                   Text(
-                    'Salary Farming 1.0.0',
+                    'Salary Farming 1.1.0',
                     style: TextStyle(
                       fontSize: 12,
                       color: context.colors.inkSoft,
