@@ -112,13 +112,13 @@ class WorkSettings {
     required this.payAmount,
     this.withholding = false,
     this.dependents = 1,
+    this.netOverride,
     this.nonTaxableMonthly = 0,
     required this.workWeekdays,
     required this.startMinute,
     required this.endMinute,
     required this.breakStartMinute,
     required this.breakEndMinute,
-    this.paidBreak = true,
     this.payday,
   });
 
@@ -137,6 +137,9 @@ class WorkSettings {
   /// 월 비과세액(식대 등). 세전 연봉일 때만 쓴다.
   final int nonTaxableMonthly;
 
+  /// 세전 연봉일 때, 추정 실수령이 실제와 달라 사용자가 직접 넣은 월 실수령액. 없으면 추정치를 쓴다.
+  final int? netOverride;
+
   /// 근무 요일. DateTime.weekday 와 같은 1(월)~7(일).
   final Set<int> workWeekdays;
   final int startMinute;
@@ -146,23 +149,19 @@ class WorkSettings {
   final int breakStartMinute;
   final int breakEndMinute;
 
-  /// 휴게시간에도 급여가 쌓이는지(휴게시간을 급여에 포함하는지). 사용자가 켜고 끈다.
-  /// - 켜짐: 출근부터 퇴근까지 쭉 쌓인다. 시급은 휴게시간도 근무 시간으로 친다.
-  /// - 꺼짐: 휴게시간에는 멈춘다. 시급은 휴게시간을 빼고 계산한다.
-  final bool paidBreak;
-
   /// 급여 받는 날. null 이면 지정하지 않은 것으로, 누적 기간은 달력의 한 달(1일~말일).
   final Payday? payday;
 
   bool get hasBreak => breakEndMinute > breakStartMinute;
   int get breakMinutes => hasBreak ? breakEndMinute - breakStartMinute : 0;
 
-  /// 실제로 일하는 시간(휴게시간 제외).
+  /// 실제로 일한 시간 = 출근~퇴근에서 휴게시간(점심)을 뺀 시간. 시급의 하루치를 정할 때 쓴다.
+  /// 예: 09:00~18:00, 점심 12:00~13:00 → 480분(8시간).
   int get workMinutesPerDay => endMinute - startMinute - breakMinutes;
 
-  /// 급여가 쌓이는 시간. 휴게시간을 급여에 포함하면 출근~퇴근 전체.
-  int get paidMinutesPerDay =>
-      paidBreak ? endMinute - startMinute : workMinutesPerDay;
+  /// 하루치가 쌓이는 시간 = 출근부터 퇴근까지 전부(점심에도 멈추지 않는다).
+  /// 예: 09:00~18:00 → 540분(9시간) 동안 하루치를 고르게 쌓는다.
+  int get spanMinutesPerDay => endMinute - startMinute;
   bool get appliesWithholding => withholding && payBasis.canWithhold;
 
   /// 세전 연봉으로 실수령액을 추정할 때 가정하는 월 비과세액(식대).
@@ -196,13 +195,13 @@ class WorkSettings {
     }
     if (hasBreak) {
       if (breakEndMinute <= breakStartMinute) {
-        return '휴게 종료 시간이 휴게 시작 시간보다 늦어야 해요';
+        return '점심 종료 시간이 점심 시작 시간보다 늦어야 해요';
       }
       if (breakStartMinute < startMinute || breakEndMinute > endMinute) {
-        return '휴게시간은 출근과 퇴근 사이로 맞춰 주세요';
+        return '점심시간은 출근과 퇴근 사이로 맞춰 주세요';
       }
       if (endMinute - startMinute - (breakEndMinute - breakStartMinute) <= 0) {
-        return '휴게시간을 빼면 근무 시간이 남지 않아요. 시간을 다시 확인해 주세요.';
+        return '점심시간을 빼면 근무 시간이 남지 않아요. 시간을 다시 확인해 주세요.';
       }
     }
     return null;
@@ -215,12 +214,12 @@ class WorkSettings {
     'withholding': withholding,
     'dependents': dependents,
     'nonTaxableMonthly': nonTaxableMonthly,
+    if (netOverride != null) 'netOverride': netOverride,
     'workWeekdays': workWeekdays.toList()..sort(),
     'startMinute': startMinute,
     'endMinute': endMinute,
     'breakStartMinute': breakStartMinute,
     'breakEndMinute': breakEndMinute,
-    'paidBreak': paidBreak,
     if (payday != null) 'payday': payday!.toJson(),
   };
 
@@ -245,13 +244,13 @@ class WorkSettings {
       withholding: j['withholding'] as bool? ?? false,
       dependents: j['dependents'] as int? ?? 1,
       nonTaxableMonthly: j['nonTaxableMonthly'] as int? ?? 0,
+      netOverride: j['netOverride'] as int?,
       workWeekdays: weekdays,
       startMinute: j['startMinute'] as int,
       endMinute: j['endMinute'] as int,
       breakStartMinute: j['breakStartMinute'] as int,
       breakEndMinute: j['breakEndMinute'] as int,
-      // 이 값이 없던 예전 설정도 켜짐(휴게시간에도 쌓임)으로 읽는다.
-      paidBreak: j['paidBreak'] as bool? ?? true,
+      // 예전 설정의 'paidBreak'(휴게시간에도 쌓기)는 없앴다. 이제 휴게시간은 늘 뺀다.
       payday: Payday.fromJson(j['payday']),
     );
   }

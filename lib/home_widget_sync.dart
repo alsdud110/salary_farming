@@ -9,6 +9,13 @@ import 'salary_calculator.dart';
 
 const _channel = MethodChannel('salary_farming/widget');
 
+/// 누적 카드·위젯 제목.
+String periodTitleOf(PayPeriod period) => switch (period.cycle) {
+  null => '${period.start.month}월 누적 월급',
+  PayCycle.monthly => '이번 달 누적 월급',
+  PayCycle.weekly => '이번 주 누적 주급',
+};
+
 /// 홈 화면 위젯이 앱을 열지 않아도 계산할 수 있게 넘기는 주기별 예상 실수령.
 /// 세금 계산은 앱에서 끝내고, 위젯은 홈의 누적 카드와 같은
 /// "예상 실수령 × 주기가 지난 비율"만 계산한다.
@@ -27,11 +34,7 @@ List<Map<String, Object>> widgetMonths(AppStore store, {int? count}) {
       'start': sec(period.start),
       'end': sec(period.end),
       'expected': SalaryCalculator.expectedInPeriod(s, period).round(),
-      'title': switch (period.cycle) {
-        null => '${period.start.month}월 누적 월급',
-        PayCycle.monthly => '이번 달 누적 월급',
-        PayCycle.weekly => '이번 주 누적 주급',
-      },
+      'title': periodTitleOf(period),
     });
     period = period.next;
   }

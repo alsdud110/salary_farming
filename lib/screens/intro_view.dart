@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../format.dart';
+import '../holidays.dart';
 import '../motion.dart';
 import '../widgets/benefit_glyph.dart';
 import '../theme.dart';
@@ -11,9 +12,12 @@ import '../widgets/farm_charts.dart';
 /// 첫 실행 소개 3장. 마지막 장의 "내 정보 입력하기" 로 설정을 시작한다.
 /// 각 장의 데모 애니메이션은 그 장이 화면에 들어올 때마다 처음부터 재생된다.
 class IntroView extends StatefulWidget {
-  const IntroView({super.key, required this.onDone});
+  const IntroView({super.key, required this.onDone, this.today});
 
   final VoidCallback onDone;
+
+  /// 3장 파밍 밭 데모에 쓸 오늘(그 달을 그린다). 없으면 기기 시각.
+  final DateTime? today;
 
   static const pageCount = 3;
 
@@ -93,7 +97,10 @@ class _IntroViewState extends State<IntroView> {
               _IntroPage(
                 title: '하루, 한 달, 일 년\n얼마 벌었는지 한눈에',
                 body: '일·월·연도별 통계로\n월급과 회사에서 챙긴 돈을 함께 결산해요.',
-                demo: _StatsDemo(active: _page == 2),
+                demo: _StatsDemo(
+                  active: _page == 2,
+                  month: widget.today ?? DateTime.now(),
+                ),
               ),
             ],
           ),
@@ -234,7 +241,8 @@ class _GrowingDemo extends StatefulWidget {
 
 class _GrowingDemoState extends State<_GrowingDemo>
     with SingleTickerProviderStateMixin {
-  // 세전 연봉 5,500만원(월 실수령 약 389만원), 9~18시(점심시간 포함) 근무의 오후 2시 반 무렵.
+  // 세전 연봉 5,500만원(월 실수령 약 389만원, 근무일 21일 → 하루 약 185,184원)을
+  // 9~18시 9시간 동안 쌓는 근무의 오후 2시 반 무렵.
   static const _perSecond = 5.72;
   static const _workSeconds = 9 * 3600.0;
   static const _startSeconds = 4 * 3600 + 30 * 60.0;
@@ -559,11 +567,14 @@ class _BenefitTotal extends StatelessWidget {
 // ---------------------------------------------------------------------------
 // 3장: 통계
 
-/// 결산 맛보기: 11월 파밍 밭이 1일부터 차례로 골드로 채워지고 파밍 수익이 함께 오른다.
+/// 결산 맛보기: 이번 달 파밍 밭이 1일부터 차례로 골드로 채워지고 파밍 수익이 함께 오른다.
 class _StatsDemo extends StatefulWidget {
-  const _StatsDemo({required this.active});
+  const _StatsDemo({required this.active, required this.month});
 
   final bool active;
+
+  /// 그릴 달(그 달의 아무 날).
+  final DateTime month;
 
   @override
   State<_StatsDemo> createState() => _StatsDemoState();
@@ -571,17 +582,26 @@ class _StatsDemo extends StatefulWidget {
 
 class _StatsDemoState extends State<_StatsDemo>
     with SingleTickerProviderStateMixin {
-  // 2026년 11월 날짜별 파밍 수익(원). 평일만, 쉬는 날은 0.
-  static final _month = DateTime(2026, 11);
-  static const _amounts = [
-    0, 12000, 3500, 0, 11500, 15500, 0, 0, 2000, 13500, //
-    10000, 1500, 23500, 0, 0, 12000, 3500, 11500, 0, 14000, //
-    0, 0, 10000, 2000, 25500, 12000, 3500, 0, 0, 11500,
+  // 근무일(평일 중 공휴일 제외)마다 차례로 넣는 파밍 수익(원). 가끔 0원인 날도 섞는다.
+  static const _pattern = [
+    12000, 3500, 11500, 15500, 2000, 13500, 10000, 1500, 23500, 0, //
+    12000, 3500, 11500, 14000, 10000, 2000, 25500, 12000, 3500, 11500,
   ];
-  static final _total = _amounts.fold(0, (s, a) => s + a);
-  static final _workDays = [
-    for (var d = 1; d <= 30; d++) DateTime(2026, 11, d).weekday <= 5,
+
+  DateTime get _month => DateTime(widget.month.year, widget.month.month);
+  late final int _days = DateTime(_month.year, _month.month + 1, 0).day;
+  late final List<bool> _workDays = [
+    for (var d = 1; d <= _days; d++)
+      DateTime(_month.year, _month.month, d).weekday <= 5 &&
+          !isPublicHoliday(DateTime(_month.year, _month.month, d)),
   ];
+  late final List<int> _amounts = () {
+    var i = 0;
+    return [
+      for (final work in _workDays) work ? _pattern[i++ % _pattern.length] : 0,
+    ];
+  }();
+  late final int _total = _amounts.fold(0, (s, a) => s + a);
 
   late final AnimationController _c = AnimationController(
     vsync: this,
@@ -633,9 +653,9 @@ class _StatsDemoState extends State<_StatsDemo>
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    const Text(
-                      '11월 파밍 밭',
-                      style: TextStyle(
+                    Text(
+                      '${_month.month}월 파밍 밭',
+                      style: const TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w600,
                       ),

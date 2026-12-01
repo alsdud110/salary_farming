@@ -36,56 +36,57 @@ void main() {
       expect(SalaryCalculator.phase(office, now), WorkPhase.beforeWork);
     });
 
-    // 기본(휴게시간에도 쌓기 켜짐): 9~18시 9시간 동안 고르게 쌓인다.
-    test('근무 중에는 지난 시간만큼 쌓인다', () {
+    // 하루치를 9~18시 9시간 동안(점심 포함) 고르게 쌓는다.
+    test('근무 중에는 출근부터 지난 시간만큼 쌓인다(9시간 기준)', () {
       final now = DateTime(2026, 11, 26, 11, 0);
       final daily = 3000000 / 21;
       expect(SalaryCalculator.earnedOn(office, now, now),
           closeTo(daily * 2 / 9, 0.001));
       expect(SalaryCalculator.phase(office, now), WorkPhase.working);
+      expect(SalaryCalculator.perSecond(office, now),
+          closeTo(daily / (9 * 3600), 0.0001));
     });
 
-    test('휴게시간에도 쌓기를 켜면 휴게 중에도 계속 쌓인다', () {
+    test('점심시간에도 멈추지 않고 쌓인다', () {
       final start = DateTime(2026, 11, 26, 12, 0);
-      final mid = DateTime(2026, 11, 26, 12, 40);
-      final atStart = SalaryCalculator.earnedOn(office, start, start);
-      expect(SalaryCalculator.earnedOn(office, mid, mid), greaterThan(atStart));
+      final mid = DateTime(2026, 11, 26, 12, 30);
+      final daily = 3000000 / 21;
+      expect(SalaryCalculator.earnedOn(office, start, start),
+          closeTo(daily * 3 / 9, 0.001));
+      expect(SalaryCalculator.earnedOn(office, mid, mid),
+          closeTo(daily * 3.5 / 9, 0.001));
       expect(SalaryCalculator.phase(office, mid), WorkPhase.onBreak);
       expect(SalaryCalculator.isGrowing(office, mid), isTrue);
     });
 
-    test('휴게시간에도 쌓기를 끄면 휴게 중에는 멈춘다', () {
-      const unpaid = WorkSettings(
-        payAmount: 3000000,
-        workWeekdays: {1, 2, 3, 4, 5},
-        startMinute: 9 * 60,
-        endMinute: 18 * 60,
-        breakStartMinute: 12 * 60,
-        breakEndMinute: 13 * 60,
-        paidBreak: false,
-      );
-      final start = DateTime(2026, 11, 26, 12, 0);
+    test('예전 설정의 paidBreak 값은 무시한다(꺼져 있었어도 점심에 쌓인다)', () {
+      final j = {...office.toJson(), 'paidBreak': false};
+      final s = WorkSettings.fromJson(j);
+      expect(s.toJson().containsKey('paidBreak'), isFalse);
       final mid = DateTime(2026, 11, 26, 12, 40);
-      final end = DateTime(2026, 11, 26, 13, 0);
-      final atStart = SalaryCalculator.earnedOn(unpaid, start, start);
-      expect(SalaryCalculator.earnedOn(unpaid, mid, mid), atStart);
-      expect(SalaryCalculator.earnedOn(unpaid, end, end), atStart);
-      expect(SalaryCalculator.isGrowing(unpaid, mid), isFalse);
-      // 11시면 일한 2시간 / 실제 근무 8시간.
-      final eleven = DateTime(2026, 11, 26, 11, 0);
-      expect(SalaryCalculator.earnedOn(unpaid, eleven, eleven),
-          closeTo(3000000 / 21 * 2 / 8, 0.001));
-      // 하루 총액은 켜든 끄든 같다(월급제).
-      final day = DateTime(2026, 11, 26);
-      expect(SalaryCalculator.dailyPay(unpaid, day),
-          SalaryCalculator.dailyPay(office, day));
+      expect(SalaryCalculator.isGrowing(s, mid), isTrue);
     });
 
-    test('예전 설정(값 없음)은 휴게시간에도 쌓기 켜짐으로 읽는다', () {
-      final j = office.toJson()..remove('paidBreak');
-      expect(WorkSettings.fromJson(j).paidBreak, isTrue);
-      final off = WorkSettings.fromJson({...j, 'paidBreak': false});
-      expect(off.paidBreak, isFalse);
+    test('공휴일은 근무일에서 빠진다(주말·공휴일 제외, 달마다 나눔)', () {
+      // 2026년 12월: 평일 23일 - 성탄절(금) = 22일.
+      expect(SalaryCalculator.workdaysInMonth(office, DateTime(2026, 12, 1)), 22);
+      final christmas = DateTime(2026, 12, 25, 11);
+      expect(SalaryCalculator.isWorkday(office, christmas), isFalse);
+      expect(SalaryCalculator.dailyPay(office, christmas), 0);
+      expect(SalaryCalculator.phase(office, christmas), WorkPhase.dayOff);
+      expect(SalaryCalculator.dailyPay(office, DateTime(2026, 12, 1)),
+          closeTo(3000000 / 22, 0.001));
+      // 2026년 2월: 평일 20일 - 설 연휴 3일 = 17일. 3월: 평일 22일 - 삼일절 대체(3/2) = 21일.
+      expect(SalaryCalculator.workdaysInMonth(office, DateTime(2026, 2, 1)), 17);
+      expect(SalaryCalculator.workdaysInMonth(office, DateTime(2026, 3, 1)), 21);
+      // 한 해 근무일: 2026년 245일, 2027년 246일.
+      for (final (year, days) in [(2026, 245), (2027, 246)]) {
+        var count = 0;
+        for (var m = 1; m <= 12; m++) {
+          count += SalaryCalculator.workdaysInMonth(office, DateTime(year, m));
+        }
+        expect(count, days, reason: '$year');
+      }
     });
 
     test('퇴근 후에는 하루치에서 멈춘다', () {
@@ -105,10 +106,8 @@ void main() {
       PayBasis basis,
       int amount, {
       bool withholding = false,
-      bool paidBreak = true,
     }) =>
         WorkSettings(
-          paidBreak: paidBreak,
           jobType: JobType.partTime,
           payBasis: basis,
           payAmount: amount,
@@ -120,23 +119,15 @@ void main() {
           breakEndMinute: 13 * 60,
         );
 
-    test('시급: 휴게시간에도 쌓기를 켜면 휴게시간도 시급으로 친다', () {
+    test('시급: 점심시간을 뺀 근무 시간(8시간)만큼이 하루치, 9시간 동안 쌓인다', () {
       final s = shift(PayBasis.hourly, 10320);
       final day = DateTime(2026, 11, 26);
-      expect(SalaryCalculator.dailyPay(s, day), 10320 * 9);
-      // 11월 평일 21일.
-      expect(SalaryCalculator.expectedInMonth(s, day), closeTo(10320 * 9 * 21, 0.01));
-      // 11시면 2시간치.
-      final now = DateTime(2026, 11, 26, 11, 0);
-      expect(SalaryCalculator.earnedOn(s, now, now), closeTo(10320 * 2, 0.01));
-    });
-
-    test('시급: 끄면 휴게시간을 뺀 근무 시간만큼이 하루치', () {
-      final s = shift(PayBasis.hourly, 10320, paidBreak: false);
-      final day = DateTime(2026, 11, 26);
       expect(SalaryCalculator.dailyPay(s, day), 10320 * 8);
+      // 11월 평일 21일.
+      expect(SalaryCalculator.expectedInMonth(s, day), closeTo(10320 * 8 * 21, 0.01));
+      // 11시면 9시간 중 2시간.
       final now = DateTime(2026, 11, 26, 11, 0);
-      expect(SalaryCalculator.earnedOn(s, now, now), closeTo(10320 * 2, 0.01));
+      expect(SalaryCalculator.earnedOn(s, now, now), closeTo(10320 * 8 * 2 / 9, 0.01));
     });
 
     test('일당은 그대로 하루치, 3.3%를 켜면 그만큼 뗀다', () {
@@ -533,7 +524,7 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
-    testWidgets('추정 실수령액이 틀리면 세후 월급을 직접 넣는다', (tester) async {
+    testWidgets('추정 실수령액이 틀리면 세전 연봉은 그대로 두고 바로 아래에 월 실수령을 넣는다', (tester) async {
       SharedPreferences.setMockInitialValues({});
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.5;
@@ -550,12 +541,20 @@ void main() {
 
       await tester.tap(find.text('아니요, 직접 입력할게요'));
       await tester.pumpAndSettle();
-      // 세후 월급으로 바뀌고 추정치가 미리 채워져 있다.
-      expect(find.text('월 실수령액'), findsOneWidget);
+      // 세전 연봉 입력은 그대로이고, 아래에 월 실수령 칸이 추정치로 채워져 나온다.
+      expect(find.text('55,000,000'), findsOneWidget);
+      expect(find.byKey(const ValueKey('manualNet')), findsOneWidget);
       expect(find.text('3,888,863'), findsOneWidget);
       expect(find.text('아니요, 직접 입력할게요'), findsNothing);
 
-      await tester.enterText(find.byKey(const ValueKey('payAmount')), '3700000');
+      // 비우면 다음으로 못 간다.
+      await tester.enterText(find.byKey(const ValueKey('manualNet')), '');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('다음'));
+      await tester.pumpAndSettle();
+      expect(find.text('급여를 알려주세요'), findsOneWidget);
+
+      await tester.enterText(find.byKey(const ValueKey('manualNet')), '3700000');
       await tester.pumpAndSettle();
       await tester.tap(find.text('다음'));
       await tester.pumpAndSettle();
@@ -572,8 +571,13 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
 
-      expect(store.currentSettings!.payBasis, PayBasis.monthlyNet);
-      expect(store.currentSettings!.payAmount, 3700000);
+      final s = store.currentSettings!;
+      expect(s.payBasis, PayBasis.annualGross);
+      expect(s.payAmount, 55000000);
+      expect(s.netOverride, 3700000);
+      // 직접 넣은 월 실수령으로 계산한다.
+      expect(SalaryCalculator.monthlyNet(s), 3700000);
+      expect(WorkSettings.fromJson(s.toJson()).netOverride, 3700000);
       await tester.pumpWidget(const SizedBox.shrink());
     });
 

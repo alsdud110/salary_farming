@@ -216,6 +216,25 @@ class AppStore extends ChangeNotifier {
     );
   }
 
+  /// 월간 결산 합계. 기본 수익을 홈의 "n월 누적 월급"과 같은 방식으로 센다.
+  /// - 진행 중인 달: 예상 실수령 × 이번 달이 지난 비율(24시간 고르게, 홈 월 누적과 같은 값)
+  /// - 끝난 달: 근무일 하루치 합(달이 끝나면 두 방식이 같은 금액이 된다)
+  /// - 앞으로 올 달: 0
+  PeriodTotals monthTotals(DateTime month, {DateTime? at}) {
+    final n = at ?? now();
+    final from = DateTime(month.year, month.month);
+    final to = DateTime(month.year, month.month + 1, 0);
+    final full = totals(from, to, at: n);
+    final s = currentSettings;
+    final current = n.year == from.year && n.month == from.month;
+    if (!current || s == null) return full;
+    // shortcut: 홈과 같게 지금 설정으로 이번 달 전체를 계산함(설정 이력을 나누지 않음)
+    final accrued =
+        SalaryCalculator.expectedInMonth(s, n) *
+        SalaryCalculator.monthElapsedRatio(n);
+    return PeriodTotals(salary: accrued.floor(), benefit: full.benefit);
+  }
+
   /// 혜택 종류별 횟수·금액. 금액이 큰 순.
   List<BenefitSummary> summarize(DateTime from, DateTime to) {
     final map = <String, BenefitSummary>{};

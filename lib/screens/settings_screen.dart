@@ -51,7 +51,7 @@ class SettingsScreen extends StatelessWidget {
         final s = store.currentSettings;
         if (s == null) return const SizedBox.shrink();
         final days = [
-          for (var d = 1; d <= 7; d++)
+          for (final d in weekOrder)
             if (s.workWeekdays.contains(d)) weekdayLabels[d - 1],
         ].join('·');
 
@@ -81,7 +81,7 @@ class SettingsScreen extends StatelessWidget {
                       ),
                       subtitle: Text(
                         '${s.jobType.label} · ${s.payBasis.label} ${wonReadable(s.payAmount)}\n'
-                        '$days · ${clock(s.startMinute)} – ${clock(s.endMinute)}',
+                        '$days · ${clock(s.startMinute)} ~ ${clock(s.endMinute)}',
                       ),
                       isThreeLine: true,
                       trailing: const Icon(Icons.chevron_right),
@@ -296,9 +296,11 @@ class _PaydayAlertCard extends StatelessWidget {
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
             subtitle: Text(
-              payday == null
-                  ? '위의 급여 받는 날을 정하면 켤 수 있어요'
-                  : '${payday.label} 파밍한 $word이 들어오는 날을 알려 드려요',
+              keepWords(
+                payday == null
+                    ? '위의 급여 받는 날을 정하면 켤 수 있어요'
+                    : '${payday.label} 파밍한 $word이 들어오는 날을 알려 드려요',
+              ),
             ),
             value: payday != null && store.paydayAlert,
             onChanged: payday == null ? null : (v) => _toggle(context, v),

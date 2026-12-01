@@ -18,6 +18,24 @@ String wonReadable(int value) {
   return '${comma(man)}만 ${comma(rest)}원';
 }
 
+/// 한국어 문장이 낱말 중간("그\n날", "쌓\n여요")에서 끊기지 않게, 띄어쓰기에서만 줄을 바꾸게 한다.
+/// 글자 사이에 폭이 없는 '단어 이음표'(U+2060)를 넣는다. 화면에는 보이지 않는다.
+/// 한 낱말이 한 줄보다 길면 그 낱말은 넘칠 수 있으니 짧은 안내 문구에만 쓴다.
+String keepWords(String text) {
+  final out = StringBuffer();
+  final chars = text.runes.toList();
+  for (var i = 0; i < chars.length; i++) {
+    out.writeCharCode(chars[i]);
+    final next = i + 1 < chars.length ? chars[i + 1] : null;
+    if (next != null && !_isBreak(chars[i]) && !_isBreak(next)) {
+      out.write('⁠');
+    }
+  }
+  return out.toString();
+}
+
+bool _isBreak(int c) => c == 0x20 || c == 0x0A;
+
 /// 분 단위 시각 -> "오전 9:00"
 String clock(int minutes) {
   final h = minutes ~/ 60;

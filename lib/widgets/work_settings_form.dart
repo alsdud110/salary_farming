@@ -13,14 +13,16 @@ class SettingsDraft extends ChangeNotifier {
     : jobType = s?.jobType ?? JobType.fullTime,
       payBasis = s?.payBasis ?? JobType.fullTime.payBases.first,
       amount = TextEditingController(text: s == null ? '' : comma(s.payAmount)),
+      manualNet = TextEditingController(
+        text: s?.netOverride == null ? '' : comma(s!.netOverride!),
+      ),
+      manual = s?.netOverride != null,
       withholding = s?.withholding ?? false,
       weekdays = {
         ...(s?.workWeekdays ?? const {1, 2, 3, 4, 5}),
       },
       start = s?.startMinute ?? 9 * 60,
       end = s?.endMinute ?? 18 * 60,
-      hasBreak = s?.hasBreak ?? true,
-      paidBreak = s?.paidBreak ?? true,
       payday = s?.payday,
       breakStart = s != null && s.hasBreak ? s.breakStartMinute : 12 * 60,
       breakEnd = s != null && s.hasBreak ? s.breakEndMinute : 13 * 60;
@@ -32,10 +34,16 @@ class SettingsDraft extends ChangeNotifier {
   final Set<int> weekdays;
   int start;
   int end;
-  bool hasBreak;
 
-  /// 휴게시간에도 급여가 쌓이는지.
-  bool paidBreak;
+  /// 점심시간은 늘 있다(켜고 끄는 스위치를 없앴다).
+  bool get hasBreak => true;
+
+  /// 세전 연봉일 때 추정 실수령 대신 직접 넣은 월 실수령.
+  final TextEditingController manualNet;
+  bool manual;
+
+  int? get manualNetValue => parseAmount(manualNet.text);
+
 
   /// 급여 받는 날. null 이면 지정 안 함(달력의 한 달로 누적).
   Payday? payday;
@@ -69,15 +77,29 @@ class SettingsDraft extends ChangeNotifier {
     amount.clear();
   });
 
-  /// 세전 연봉으로 추정한 실수령액이 실제와 다를 때, 세후 월급 직접 입력으로 바꾼다.
-  /// 추정치를 미리 채워 두어 고치기만 하면 되게 한다.
+  /// 세전 연봉으로 추정한 실수령액이 실제와 다를 때, 바로 아래에서 월 실수령을 직접 넣게 한다.
+  /// 세전 연봉 선택은 그대로 두고, 추정치를 미리 채워 고치기만 하면 되게 한다.
   void useManualNet(int estimate) => update(() {
-    payBasis = PayBasis.monthlyNet;
-    amount.text = comma(estimate);
+    manual = true;
+    manualNet.text = comma(estimate);
   });
 
-  String? payError() =>
-      WorkSettings.validatePay(payBasis: payBasis, payAmount: amountValue);
+  /// 직접 입력을 그만두고 추정치로 돌아간다.
+  void useEstimate() => update(() => manual = false);
+
+  bool get usesManual => manual && payBasis == PayBasis.annualGross;
+
+  String? payError() {
+    final e = WorkSettings.validatePay(
+      payBasis: payBasis,
+      payAmount: amountValue,
+    );
+    if (e != null || !usesManual) return e;
+    return WorkSettings.validatePay(
+      payBasis: PayBasis.monthlyNet,
+      payAmount: manualNetValue,
+    );
+  }
 
   String? timeError() => WorkSettings.validateTime(
     workWeekdays: weekdays,
@@ -105,21 +127,120 @@ class SettingsDraft extends ChangeNotifier {
     nonTaxableMonthly: payBasis.usesPayrollTax
         ? WorkSettings.defaultNonTaxableMonthly
         : 0,
+    netOverride: usesManual ? manualNetValue : null,
     workWeekdays: {...weekdays},
     startMinute: start,
     endMinute: end,
-    breakStartMinute: hasBreak ? breakStart : 0,
-    breakEndMinute: hasBreak ? breakEnd : 0,
-    paidBreak: paidBreak,
+    breakStartMinute: breakStart,
+    breakEndMinute: breakEnd,
     payday: payday,
   );
 
   @override
   void dispose() {
     amount.dispose();
+    manualNet.dispose();
     super.dispose();
   }
 }
+
+/// 하나만 고르는 버튼 묶음. 고른 버튼은 옅은 풀색 바탕 + 풀색 테두리로 바뀐다.
+/// [allowNone] 이면 고른 버튼을 다시 눌러 선택을 풀 수 있다.
+class ChoiceButtons<T> extends StatelessWidget {
+  const ChoiceButtons({
+    super.key,
+    required this.options,
+    required this.selected,
+    required this.onChanged,
+    this.allowNone = false,
+  });
+
+  final List<(T, String)> options;
+  final T? selected;
+  final ValueChanged<T?> onChanged;
+  final bool allowNone;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        for (var i = 0; i < options.length; i++) ...[
+          if (i > 0) const SizedBox(width: 8),
+          Expanded(
+            child: _ChoiceButton(
+              label: options[i].$2,
+              selected: options[i].$1 == selected,
+              onTap: () {
+                final v = options[i].$1;
+                onChanged(v == selected ? (allowNone ? null : v) : v);
+              },
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _ChoiceButton extends StatelessWidget {
+  const _ChoiceButton({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      excludeSemantics: true,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOutCubic,
+        decoration: BoxDecoration(
+          color: selected ? c.salarySoft : c.card,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: selected ? c.salary : c.line,
+            width: selected ? 1.5 : 1,
+          ),
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: onTap,
+            child: SizedBox(
+              height: 52,
+              child: Center(
+                child: AnimatedDefaultTextStyle(
+                  duration: const Duration(milliseconds: 200),
+                  style: TextStyle(
+                    fontFamily: appFont,
+                    fontSize: 15,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    color: selected ? c.fieldText : c.inkSoft,
+                  ),
+                  child: Text(label),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 요일 버튼 순서: 일요일부터 토요일까지(DateTime.weekday 값).
+const weekOrder = [7, 1, 2, 3, 4, 5, 6];
 
 /// 직업군 고르기. 장부처럼 한 칸 안에 줄을 그어 나열한다.
 /// 고른 줄은 왼쪽에 풀색 막대가 서고 바탕이 옅게 물든다.
@@ -325,14 +446,10 @@ class PayFields extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const FieldLabel('급여 방식'),
-            SegmentedButton<PayBasis>(
-              showSelectedIcon: false,
-              segments: [
-                for (final b in draft.jobType.payBases)
-                  ButtonSegment(value: b, label: Text(b.label)),
-              ],
-              selected: {basis},
-              onSelectionChanged: (v) => draft.selectBasis(v.first),
+            ChoiceButtons<PayBasis>(
+              options: [for (final b in draft.jobType.payBases) (b, b.label)],
+              selected: basis,
+              onChanged: (v) => draft.selectBasis(v!),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -380,7 +497,13 @@ class PayFields extends StatelessWidget {
               alignment: Alignment.topCenter,
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 220),
-                child: draft.payError() == null
+                // 금액만 맞으면 보인다(직접 넣은 월 실수령이 비어 있어도 입력칸이 사라지지 않게).
+                child:
+                    WorkSettings.validatePay(
+                          payBasis: basis,
+                          payAmount: draft.amountValue,
+                        ) ==
+                        null
                     ? _NetCheck(key: ValueKey(basis), draft: draft)
                     : const SizedBox(width: double.infinity),
               ),
@@ -405,8 +528,13 @@ class _NetCheck extends StatelessWidget {
     if (!basis.isMonthly || basis == PayBasis.monthlyNet) {
       return const SizedBox.shrink();
     }
-    final net = SalaryCalculator.monthlyNet(draft.build())!.round();
+    final settings = draft.build();
+    // 추정치(직접 넣은 값과 상관없이 세금 계산으로 나온 값).
+    final net = (SalaryCalculator.payroll(settings)?.net ??
+            SalaryCalculator.monthlyNet(settings)!)
+        .round();
     final asking = basis.usesPayrollTax;
+    final manual = draft.usesManual;
 
     return Padding(
       padding: const EdgeInsets.only(top: 16),
@@ -439,7 +567,7 @@ class _NetCheck extends StatelessWidget {
                         fontFeatures: tabular,
                       ),
                     ),
-                    if (asking)
+                    if (asking && !manual)
                       const TextSpan(
                         text: '  맞나요?',
                         style: TextStyle(
@@ -452,10 +580,62 @@ class _NetCheck extends StatelessWidget {
                 style: TextStyle(color: context.colors.fieldText),
               ),
             ),
-            if (asking) ...[
+            if (asking && manual) ...[
               const SizedBox(height: 4),
               Text(
-                '2026년 4대보험·소득세 기준 추정이에요. 실제 통장에 찍히는 금액과 다르면 직접 넣어 주세요.',
+                '추정치 대신 아래에 넣은 금액으로 계산해요',
+                style: TextStyle(
+                  fontSize: 12,
+                  height: 1.4,
+                  color: context.colors.inkSoft,
+                ),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                key: const ValueKey('manualNet'),
+                controller: draft.manualNet,
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                inputFormatters: [ThousandsFormatter()],
+                style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: tabular,
+                ),
+                decoration: const InputDecoration(
+                  labelText: '월 실수령액',
+                  floatingLabelBehavior: FloatingLabelBehavior.always,
+                  suffixText: '원',
+                ),
+                onChanged: (_) => draft.update(() {}),
+              ),
+              // 입력칸 안쪽 여백 없이 위 안내 문구와 같은 줄에서 시작한다.
+              // 금액을 넣으면 세후 월급처럼 "월 실수령액 388만 8,863원"으로 읽어 준다.
+              const SizedBox(height: 6),
+              Text(
+                switch (draft.manualNetValue) {
+                  final v? when v >= 10000 => '월 실수령액 ${wonReadable(v)}',
+                  _ => '통장에 찍히는 금액을 넣어 주세요',
+                },
+                style: TextStyle(
+                  fontSize: 12,
+                  height: 1.4,
+                  color: context.colors.inkSoft,
+                ),
+              ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: draft.useEstimate,
+                  child: const Text('추정치로 계산하기'),
+                ),
+              ),
+            ] else if (asking) ...[
+              const SizedBox(height: 4),
+              Text(
+                keepWords(
+                  '2026년 4대보험·소득세 기준 추정이에요. 실제 통장에 찍히는 금액과 다르면 직접 넣어 주세요.',
+                ),
                 style: TextStyle(
                   fontSize: 12,
                   height: 1.4,
@@ -520,8 +700,8 @@ class WorkTimeFields extends StatelessWidget {
           const FieldLabel('근무 요일'),
           Row(
             children: [
-              for (var d = 1; d <= 7; d++) ...[
-                if (d > 1) const SizedBox(width: 8),
+              for (final d in weekOrder) ...[
+                if (d != weekOrder.first) const SizedBox(width: 8),
                 Expanded(
                   child: _DayToggle(
                     label: weekdayLabels[d - 1],
@@ -561,57 +741,32 @@ class WorkTimeFields extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 28),
+          const FieldLabel('점심 시간'),
           Card(
             child: Column(
               children: [
-                SwitchListTile(
-                  contentPadding: const EdgeInsets.only(left: 16, right: 8),
-                  title: const Text('휴게시간(점심)', style: TextStyle(fontSize: 16)),
-                  subtitle: const Text('쉬는 시간이 있으면 켜 주세요'),
-                  value: draft.hasBreak,
-                  onChanged: (v) => draft.update(() => draft.hasBreak = v),
+                _TimeRow(
+                  label: '점심 시작',
+                  value: draft.breakStart,
+                  onTap: () => _pickTime(
+                    context,
+                    '점심 시작',
+                    draft.breakStart,
+                    (v) => draft.breakStart = v,
+                  ),
                 ),
-                if (draft.hasBreak) ...[
-                  const Divider(indent: 16, endIndent: 16),
-                  SwitchListTile(
-                    key: const ValueKey('paidBreak'),
-                    contentPadding: const EdgeInsets.only(left: 16, right: 8),
-                    title: const Text(
-                      '휴게시간에도 급여 쌓기',
-                      style: TextStyle(fontSize: 16),
-                    ),
-                    subtitle: Text(
-                      draft.paidBreak
-                          ? '출근부터 퇴근까지 쉬지 않고 쌓여요'
-                          : '휴게시간에는 멈췄다가 끝나면 다시 쌓여요',
-                    ),
-                    value: draft.paidBreak,
-                    onChanged: (v) => draft.update(() => draft.paidBreak = v),
+                const Divider(indent: 16, endIndent: 16),
+                _TimeRow(
+                  label: '점심 종료',
+                  value: draft.breakEnd,
+                  onTap: () => _pickTime(
+                    context,
+                    '점심 종료',
+                    draft.breakEnd,
+                    (v) => draft.breakEnd = v,
                   ),
-                  const Divider(indent: 16, endIndent: 16),
-                  _TimeRow(
-                    label: '휴게 시작',
-                    value: draft.breakStart,
-                    onTap: () => _pickTime(
-                      context,
-                      '휴게 시작',
-                      draft.breakStart,
-                      (v) => draft.breakStart = v,
-                    ),
-                  ),
-                  const Divider(indent: 16, endIndent: 16),
-                  _TimeRow(
-                    label: '휴게 종료',
-                    value: draft.breakEnd,
-                    onTap: () => _pickTime(
-                      context,
-                      '휴게 종료',
-                      draft.breakEnd,
-                      (v) => draft.breakEnd = v,
-                    ),
-                  ),
-                ],
+                ),
               ],
             ),
           ),
@@ -661,17 +816,16 @@ class PaydayFields extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const FieldLabel('급여 주기'),
-            SegmentedButton<PayCycle>(
-              showSelectedIcon: false,
+            ChoiceButtons<PayCycle>(
               // 고른 것을 다시 누르면 지정 안 함으로 돌아간다.
-              emptySelectionAllowed: true,
-              segments: const [
-                ButtonSegment(value: PayCycle.monthly, label: Text('월급')),
-                ButtonSegment(value: PayCycle.weekly, label: Text('주급')),
+              allowNone: true,
+              options: const [
+                (PayCycle.monthly, '월급'),
+                (PayCycle.weekly, '주급'),
               ],
-              selected: {?payday?.cycle},
-              onSelectionChanged: (v) => draft.update(() {
-                draft.payday = switch (v.firstOrNull) {
+              selected: payday?.cycle,
+              onChanged: (v) => draft.update(() {
+                draft.payday = switch (v) {
                   null => null,
                   // 처음 고르면 흔한 날로 채워 두고, 고칠 수 있게 한다.
                   PayCycle.monthly => const Payday.monthly(25),
@@ -695,8 +849,8 @@ class PaydayFields extends StatelessWidget {
               const FieldLabel('주급 받는 요일'),
               Row(
                 children: [
-                  for (var d = 1; d <= 7; d++) ...[
-                    if (d > 1) const SizedBox(width: 8),
+                  for (final d in weekOrder) ...[
+                    if (d != weekOrder.first) const SizedBox(width: 8),
                     Expanded(
                       child: _DayToggle(
                         label: weekdayLabels[d - 1],
@@ -711,10 +865,12 @@ class PaydayFields extends StatelessWidget {
             ],
             const SizedBox(height: 12),
             Text(
-              payday == null
-                  ? '고르지 않으면 누적 월급은 매달 1일부터 말일까지 쌓여요'
-                  : '지금은 ${_mmdd(period.start)}~${_mmdd(last)} 기간이에요. '
-                        '${payday.cycle.label}날에 다 차고 그날부터 새로 쌓여요',
+              keepWords(
+                payday == null
+                    ? '고르지 않으면 누적 월급은 매달 1일부터 말일까지 쌓여요'
+                    : '지금은 ${_mmdd(period.start)}~${_mmdd(last)} 기간이에요. '
+                          '${payday.cycle.label}날에 다 차고 그날부터 새로 쌓여요',
+              ),
               style: TextStyle(
                 fontSize: 13,
                 height: 1.5,
@@ -738,24 +894,23 @@ class BasisCard extends StatelessWidget {
 
   String _explain(WorkSettings s) {
     final withholding = s.appliesWithholding ? '3.3%를 뗀 금액을 ' : '';
-    final paid = s.paidBreak || !s.hasBreak;
-    final spread = paid ? '출근부터 퇴근까지 고르게 쌓여요' : '휴게시간을 뺀 근무 시간 동안 고르게 쌓여요';
+    const spread = '출근부터 퇴근까지 점심시간에도 멈추지 않고 고르게 쌓여요';
     return switch (s.payBasis) {
       PayBasis.annualGross =>
         '세전 연봉을 12개월로 나눈 뒤 2026년 기준 4대보험(국민연금 4.75%, 건강보험 3.595%, '
             '장기요양, 고용보험 0.9%)과 근로소득 간이세액표 방식의 소득세·지방소득세를 떼서 '
-            '월 실수령액을 추정했어요(본인 1명, 식대 20만원 비과세 가정). 이를 이번 달 근무일 수로 '
+            '월 실수령액을 추정했어요(본인 1명, 식대 20만원 비과세 가정). 이를 이번 달 근무일 수(공휴일 제외)로 '
             '나눠 하루치를 정하고, $spread. '
             '실제 실수령액과 다르면 설정에서 세후 월급으로 바꿔 직접 넣을 수 있어요.',
       PayBasis.monthlyNet =>
-        '입력한 실수령액을 이번 달 근무일 수로 나눠 하루치를 정하고, '
+        '입력한 실수령액을 이번 달 근무일 수(공휴일 제외)로 나눠 하루치를 정하고, '
             '$spread.',
       PayBasis.monthlyGross =>
         '${withholding.isEmpty ? '월 계약금을' : '월 계약금에서 3.3%를 뗀 금액을'} '
-            '이번 달 근무일 수로 나눠 하루치를 정하고, '
+            '이번 달 근무일 수(공휴일 제외)로 나눠 하루치를 정하고, '
             '$spread.',
       PayBasis.hourly =>
-        '시급 × ${paid ? '출근부터 퇴근까지(휴게시간 포함)' : '휴게시간을 뺀 근무 시간'}이 하루치예요. '
+        '시급 × 휴게시간을 뺀 근무 시간이 하루치이고, $spread. '
             '${withholding.isEmpty ? '' : '여기서 3.3%를 떼요. '}'
             '주휴수당은 넣지 않았어요.',
       PayBasis.daily =>
@@ -770,8 +925,9 @@ class BasisCard extends StatelessWidget {
     final workdays = SalaryCalculator.workdaysInMonth(s, today);
     final workday = _sampleWorkday(s, today);
     final perDay = SalaryCalculator.dailyPay(s, workday);
-    final perHour = perDay / (s.paidMinutesPerDay / 60);
-    final perSecond = perDay / (s.paidMinutesPerDay * 60);
+    // 화면에서 실제로 쌓이는 속도(출근~퇴근 전체에 고르게).
+    final perHour = perDay / (s.spanMinutesPerDay / 60);
+    final perSecond = perDay / (s.spanMinutesPerDay * 60);
     final expected = SalaryCalculator.expectedInMonth(s, today);
     final payroll = SalaryCalculator.payroll(s);
 
@@ -794,7 +950,7 @@ class BasisCard extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           if (payroll != null) ...[
-            _DeductionTable(payroll: payroll),
+            _DeductionTable(payroll: payroll, manualNet: s.netOverride),
             Padding(
               padding: EdgeInsets.symmetric(vertical: 8),
               child: Divider(color: context.colors.line),
@@ -811,7 +967,7 @@ class BasisCard extends StatelessWidget {
               child: Divider(color: context.colors.line),
             ),
           ],
-          _BasisRow('${today.month}월 근무일', '$workdays일'),
+          _BasisRow('${today.month}월 근무일(공휴일 제외)', '$workdays일'),
           _BasisRow('하루 근무', duration(s.workMinutesPerDay)),
           _BasisRow('하루에', '약 ${won(perDay.round())}'),
           _BasisRow('1시간에', '약 ${won(perHour.round())}'),
@@ -850,9 +1006,12 @@ class BasisCard extends StatelessWidget {
 }
 
 class _DeductionTable extends StatelessWidget {
-  const _DeductionTable({required this.payroll});
+  const _DeductionTable({required this.payroll, this.manualNet});
 
   final PayrollDeduction payroll;
+
+  /// 직접 넣은 월 실수령. 있으면 추정치 아래에 굵게 보여 주고 이 값으로 계산한다.
+  final int? manualNet;
 
   @override
   Widget build(BuildContext context) {
@@ -867,7 +1026,9 @@ class _DeductionTable extends StatelessWidget {
         _BasisRow('고용보험', minus(p.employment)),
         _BasisRow('소득세', minus(p.incomeTax)),
         _BasisRow('지방소득세', minus(p.localTax)),
-        _BasisRow('월 실수령(추정)', won(p.net), strong: true),
+        _BasisRow('월 실수령(추정)', won(p.net), strong: manualNet == null),
+        if (manualNet != null)
+          _BasisRow('월 실수령(직접 입력)', won(manualNet!), strong: true),
       ],
     );
   }

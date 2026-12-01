@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salary_farming/app_store.dart';
+import 'package:salary_farming/format.dart';
 import 'package:salary_farming/home_widget_sync.dart';
 import 'package:salary_farming/main.dart';
 import 'package:salary_farming/models.dart';
@@ -92,8 +93,8 @@ void main() {
         payday: const Payday.weekly(4),
       );
       final w = PayPeriod.of(hourly.payday, DateTime(2026, 11, 30));
-      // 11/26(목)~12/02(수) 중 평일 5일 × 9시간(휴게 포함) × 10,000원
-      expect(SalaryCalculator.expectedInPeriod(hourly, w), 5 * 9 * 10000);
+      // 11/26(목)~12/02(수) 중 평일 5일 × 8시간(점심 제외) × 10,000원
+      expect(SalaryCalculator.expectedInPeriod(hourly, w), 5 * 8 * 10000);
     });
   });
 
@@ -187,7 +188,7 @@ void main() {
     await tester.tap(find.text('월급'));
     await tester.pumpAndSettle();
     expect(find.text('매달 25일'), findsOneWidget);
-    expect(find.textContaining('11/25~12/25'), findsOneWidget);
+    expect(find.textContaining(keepWords('11/25~12/25')), findsOneWidget);
     // 이 장에서 바로 알림도 켤 수 있다.
     expect(find.byKey(const ValueKey('paydayAlertStep')), findsOneWidget);
     await tester.tap(save);
@@ -249,7 +250,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('목'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('11/26~12/03'), findsOneWidget);
+    expect(find.textContaining(keepWords('11/26~12/03')), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, '저장'));
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
     expect(store.currentSettings!.payday, const Payday.weekly(4));

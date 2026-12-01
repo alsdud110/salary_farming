@@ -82,6 +82,7 @@ class _SetupScreenState extends State<SetupScreen> {
             forward: _forward,
             child: switch (_step) {
               _Step.intro => IntroView(
+                today: widget.store.now(),
                 key: const ValueKey('intro'),
                 onDone: () {
                   _formStart = 0;
@@ -385,7 +386,7 @@ class _ReadyView extends StatelessWidget {
                   index: 2,
                   child: Text(
                     '${s.jobType.label} · ${s.payBasis.label} ${wonReadable(s.payAmount)} · '
-                    '${clock(s.startMinute)}–${clock(s.endMinute)}',
+                    '${clock(s.startMinute)} ~ ${clock(s.endMinute)}',
                     style: TextStyle(
                       fontSize: 14,
                       height: 1.5,

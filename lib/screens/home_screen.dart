@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 
 import '../app_store.dart';
 import '../format.dart';
+import '../holidays.dart';
+import '../home_widget_sync.dart' show periodTitleOf;
 import '../models.dart';
 import '../motion.dart';
 import '../salary_calculator.dart';
@@ -187,7 +189,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             child: _MonthCard(
               now: now,
               period: period,
-              // 누적은 근무 시간과 상관없이 기간 내내 고르게 쌓인다.
+              // 누적은 근무 시간과 상관없이 기간 내내 고르게 쌓인다(제목 옆 ⓘ 에서 설명).
+              // 그래서 달 초에는 근무 시간에만 쌓이는 오늘의 총 수확보다 작을 수 있다.
               // shortcut: 기간 중간에 급여 설정을 바꾸면 바뀐 설정으로 기간 전체를 다시 계산함, 지난 날을 지키려면 설정 이력으로 나눠 계산
               valueAt: () => periodExpected * period.elapsedRatio(store.now()),
               expected: periodExpected,
@@ -331,11 +334,8 @@ class _HarvestCard extends StatelessWidget {
       case WorkPhase.beforeWork:
         return '${clock(settings.startMinute)}부터 자라기 시작해요';
       case WorkPhase.onBreak:
-        if (settings.paidBreak) {
-          final perSec = SalaryCalculator.perSecond(settings, now);
-          return '휴게 중에도 매초 +${perSec.toStringAsFixed(2)}원씩 자라는 중';
-        }
-        return '${clock(settings.breakEndMinute)}에 다시 자라요';
+        final perSec = SalaryCalculator.perSecond(settings, now);
+        return '휴게 중에도 매초 +${perSec.toStringAsFixed(2)}원씩 자라는 중';
       case WorkPhase.afterWork:
         return '오늘 수확을 모두 거뒀어요';
       case WorkPhase.dayOff:
@@ -550,7 +550,10 @@ class _WorkProgress extends StatelessWidget {
       case WorkPhase.afterWork:
         return '오늘 근무 끝, 수고했어요';
       case WorkPhase.dayOff:
-        return '오늘은 근무가 없는 날이에요';
+        final holiday = holidayName(now);
+        return holiday == null
+            ? '오늘은 근무가 없는 날이에요'
+            : '오늘은 $holiday이라 쉬는 날이에요';
     }
   }
 
@@ -566,7 +569,7 @@ class _WorkProgress extends StatelessWidget {
       ),
       secondary: phase == WorkPhase.dayOff
           ? null
-          : '${clock(settings.startMinute)} – ${clock(settings.endMinute)}',
+          : '${clock(settings.startMinute)} ~ ${clock(settings.endMinute)}',
     );
   }
 }
@@ -580,10 +583,14 @@ class _ProgressSection extends StatelessWidget {
     required this.primary,
     required this.secondary,
     this.chip,
+    this.onInfo,
   });
 
   final String title;
   final Widget? chip;
+
+  /// 있으면 제목 옆에 작은 ⓘ 를 붙이고, 제목·ⓘ 를 누르면 부른다(계산 방법 안내).
+  final VoidCallback? onInfo;
   final double progress;
 
   /// 아래 줄 왼쪽(진한 글자).
@@ -594,6 +601,10 @@ class _ProgressSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final titleText = Text(
+      title,
+      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -606,13 +617,35 @@ class _ProgressSection extends StatelessWidget {
                 runSpacing: 4,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w600,
+                  if (onInfo == null)
+                    titleText
+                  else
+                    // 제목과 ⓘ 를 한 덩어리로 눌러지게 해 터치 영역을 48dp 로 맞춘다.
+                    Semantics(
+                      button: true,
+                      label: '$title 계산 방법',
+                      excludeSemantics: true,
+                      child: InkWell(
+                        onTap: onInfo,
+                        borderRadius: BorderRadius.circular(8),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 48),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              // 좁은 화면·큰 글자에서는 제목이 줄바꿈되고 ⓘ 는 옆에 남는다.
+                              Flexible(child: titleText),
+                              const SizedBox(width: 4),
+                              Icon(
+                                Icons.info_outline,
+                                size: 18,
+                                color: context.colors.inkSoft,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
                   ?chip,
                 ],
               ),
@@ -629,7 +662,8 @@ class _ProgressSection extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 12),
+        // ⓘ 제목은 48dp 높이라 글자 아래 여백이 이미 있다. 막대까지 거리를 오늘의 근무와 맞춘다.
+        SizedBox(height: onInfo == null ? 12 : 0),
         ClipRRect(
           borderRadius: BorderRadius.circular(6),
           // 1초마다 바뀌는 진행률 사이를 고르게 이어 막대도 멈칫하지 않게 한다.
@@ -695,12 +729,6 @@ class _PhaseChip extends StatelessWidget {
 String _mmdd(int month, int day) =>
     '${month.toString().padLeft(2, '0')}/${day.toString().padLeft(2, '0')}';
 
-/// 누적 카드 제목. 급여일을 정하지 않았으면 "11월 누적 월급".
-String periodTitle(PayPeriod period, DateTime now) => switch (period.cycle) {
-  null => '${now.month}월 누적 월급',
-  PayCycle.monthly => '이번 달 누적 월급',
-  PayCycle.weekly => '이번 주 누적 주급',
-};
 
 class _MonthCard extends StatelessWidget {
   const _MonthCard({
@@ -717,13 +745,44 @@ class _MonthCard extends StatelessWidget {
   final int expected;
   final bool growing;
 
+  /// 누적 월급이 어떻게 쌓이는지 안내. 달 초에 오늘의 총 수확보다 작아 보이는 이유를 설명한다.
+  void _showPeriodInfo(BuildContext context) {
+    final days = DateTime.utc(period.end.year, period.end.month, period.end.day)
+        .difference(
+          DateTime.utc(period.start.year, period.start.month, period.start.day),
+        )
+        .inDays;
+    final word = period.cycle == PayCycle.weekly ? '주급' : '월급';
+    showAppDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('누적 $word은 이렇게 쌓여요'),
+        content: Text(
+          keepWords(
+            '예상 실수령을 출퇴근 시간과 상관없이 $days일 동안 24시간 고르게 나눠 쌓아요. '
+            '그래서 오늘의 총 수확보다 적게 보일 수 있어요.',
+          ),
+          style: const TextStyle(height: 1.55),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('확인'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final ratio = expected <= 0 ? 0.0 : (valueAt() / expected).clamp(0.0, 1.0);
     final last = period.lastShownDay;
     // 오늘의 근무와 같은 틀: 제목·% 줄, 같은 굵기의 막대, 아래 한 줄.
     return _ProgressSection(
-      title: periodTitle(period, now),
+      // 위젯과 같은 제목. 급여일을 정하지 않았으면 "11월 누적 월급".
+      title: periodTitleOf(period),
+      onInfo: () => _showPeriodInfo(context),
       // 제목 옆에 기간을 흐리게 붙인다. 예: (11/01~11/30), (11/10~12/10)
       // 급여일을 정했으면 급여일까지 남은 날도 붙인다.
       chip: Wrap(

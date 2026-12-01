@@ -66,7 +66,12 @@ class _SalaryFarmingAppState extends State<SalaryFarmingApp> {
         value: store.darkTheme
             ? SystemUiOverlayStyle.light
             : SystemUiOverlayStyle.dark,
-        child: child!,
+        // 입력 중에 빈 곳을 누르면 키보드를 내린다. 버튼·입력칸이 받은 터치는 그대로 그쪽이 처리한다.
+        child: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+          child: child!,
+        ),
       ),
       locale: const Locale('ko', 'KR'),
       supportedLocales: const [Locale('ko', 'KR')],

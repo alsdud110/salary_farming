@@ -6,6 +6,7 @@ import '../models.dart';
 import '../motion.dart';
 import '../payday_notifications.dart';
 import '../theme.dart';
+import 'time_wheel_sheet.dart';
 import 'work_settings_form.dart';
 
 /// 급여 설정을 한 장에 하나씩 묻는 단계. 온보딩과 설정의 급여 수정이 같이 쓴다.
@@ -144,7 +145,7 @@ class _SettingsStepperState extends State<SettingsStepper> {
       SettingsStep.time => (
         '근무 시간',
         '언제 일하세요?',
-        '출근부터 퇴근까지 월급이 자라요. 점심시간 포함 여부도 고를 수 있어요.',
+        '출근부터 퇴근까지 점심시간에도 쉬지 않고 월급이 자라요.',
       ),
       SettingsStep.payday => (
         '급여일',
@@ -236,7 +237,7 @@ class _SettingsStepperState extends State<SettingsStepper> {
                     StaggerIn(
                       index: 2,
                       child: Text(
-                        subtitle,
+                        keepWords(subtitle),
                         style: TextStyle(
                           fontSize: 15,
                           height: 1.5,
@@ -348,20 +349,59 @@ class _PaydayAlertSwitch extends StatelessWidget {
     await store.setPaydayAlert(on);
   }
 
+  Future<void> _pickTime(BuildContext context) async {
+    final picked = await showTimeWheel(
+      context,
+      title: '알림 시간',
+      initialMinute: store.paydayAlertMinute,
+    );
+    if (picked != null) await store.setPaydayAlertMinute(picked);
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: store,
       builder: (context, _) => Card(
-        child: SwitchListTile(
-          key: const ValueKey('paydayAlertStep'),
-          contentPadding: const EdgeInsets.only(left: 16, right: 8),
-          title: Text('${cycle.label}날 알림', style: const TextStyle(fontSize: 16)),
-          subtitle: Text(
-            '그날 ${clock(store.paydayAlertMinute)}에 알려 드려요. 시간은 설정에서 바꿀 수 있어요',
-          ),
-          value: store.paydayAlert,
-          onChanged: (v) => _toggle(context, v),
+        child: Column(
+          children: [
+            SwitchListTile(
+              key: const ValueKey('paydayAlertStep'),
+              contentPadding: const EdgeInsets.only(left: 16, right: 8),
+              title: Text(
+                '${cycle.label}날 알림',
+                style: const TextStyle(fontSize: 16),
+              ),
+              subtitle: Text('파밍한 ${cycle.label}이 들어오는 날을 알려 드려요'),
+              value: store.paydayAlert,
+              onChanged: (v) => _toggle(context, v),
+            ),
+            // 켜면 알림 시간을 바로 고를 수 있다.
+            if (store.paydayAlert) ...[
+              const Divider(indent: 16, endIndent: 16),
+              ListTile(
+                key: const ValueKey('paydayAlertTimeStep'),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                title: const Text('알림 시간', style: TextStyle(fontSize: 16)),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      clock(store.paydayAlertMinute),
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: tabular,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Icon(Icons.chevron_right, color: context.colors.inkSoft),
+                  ],
+                ),
+                onTap: () => _pickTime(context),
+              ),
+            ],
+          ],
         ),
       ),
     );

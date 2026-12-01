@@ -12,7 +12,7 @@ struct RefreshIntent: AppIntent {
   }
 }
 
-// 앱(lib/home_widget_sync.dart)이 공유 저장소에 써 두는 달별 예상 실수령.
+// 앱(lib/home_widget_sync.dart)이 공유 저장소에 써 두는 주기별 예상 실수령.
 let appGroup = "group.com.salaryfarming.app"
 
 struct PayMonth: Decodable {
@@ -25,12 +25,12 @@ struct PayMonth: Decodable {
   var startDate: Date { Date(timeIntervalSince1970: start) }
   var endDate: Date { Date(timeIntervalSince1970: end) }
 
-  /// [t] 까지 이번 달이 지난 비율 0~1.
+  /// [t] 까지 이번 주기가 지난 비율 0~1.
   func ratio(at t: Date) -> Double {
     (t.timeIntervalSince1970 - start) / (end - start)
   }
 
-  /// [t] 까지 쌓인 월급. 앱 홈과 같은 계산: 예상 실수령 × 달이 지난 비율.
+  /// [t] 까지 쌓인 월급. 앱 홈과 같은 계산: 예상 실수령 × 주기가 지난 비율.
   func earned(at t: Date) -> Double { expected * ratio(at: t) }
 }
 
@@ -45,7 +45,7 @@ struct SalaryEntry: TimelineEntry {
   let date: Date
   let months: [PayMonth]?
 
-  /// 지금 달. 앱을 한 번도 열지 않았거나 넘겨 둔 달을 다 썼으면 nil.
+  /// 지금 주기. 앱을 한 번도 열지 않았거나 넘겨 둔 주기를 다 썼으면 nil.
   var month: PayMonth? {
     months?.first { $0.startDate <= date && date < $0.endDate }
   }

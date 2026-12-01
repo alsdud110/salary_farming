@@ -4,6 +4,7 @@ import '../app_store.dart';
 import '../format.dart';
 import '../models.dart';
 import '../period.dart';
+import '../salary_calculator.dart';
 import '../motion.dart';
 import '../theme.dart';
 import '../widgets/benefit_glyph.dart';
@@ -57,8 +58,11 @@ class _StatsScreenState extends State<StatsScreen> {
     }
   }
 
-  bool _isWorkDay(DateTime day) =>
-      store.settingsFor(day)?.workWeekdays.contains(day.weekday) ?? false;
+  /// 근무 요일이고 공휴일이 아닌 날. 쉬는 날 칸은 흐리게 그린다.
+  bool _isWorkDay(DateTime day) {
+    final s = store.settingsFor(day);
+    return s != null && SalaryCalculator.isWorkday(s, day);
+  }
 
   /// 기간 종류마다 다른 그림. 모두 파밍 수익만 그린다.
   Widget _chart(Period period, DateTime now) {
@@ -114,11 +118,16 @@ class _StatsScreenState extends State<StatsScreen> {
       builder: (context, _) {
         final now = store.now();
         final period = _period;
-        final totals = store.totals(period.from, period.to, at: now);
+        // 월간은 기본 수익을 홈의 "n월 누적 월급"과 같은 방식(24시간 고르게)으로 센다.
+        // 결산 이미지도 이 합계를 그대로 받는다.
+        PeriodTotals totalsOf(Period p) => p.kind == PeriodKind.month
+            ? store.monthTotals(p.from, at: now)
+            : store.totals(p.from, p.to, at: now);
+        final totals = totalsOf(period);
         final summaries = store.summarize(period.from, period.to);
         final insights = buildInsights(totals, summaries);
         final prev = period.previous;
-        final prevTotals = store.totals(prev.from, prev.to, at: now);
+        final prevTotals = totalsOf(prev);
 
         return SafeArea(
           bottom: false,
@@ -405,16 +414,20 @@ class _InsightPagerState extends State<_InsightPager> {
       fontWeight: FontWeight.w600,
     );
     final scaler = MediaQuery.textScalerOf(context);
+    // 한 장뿐이면 다음 장을 엿보게 할 필요가 없어 카드를 꽉 채운다.
+    final single = lines.length == 1;
     return Column(
       children: [
         LayoutBuilder(
           builder: (context, box) {
             // 가장 긴 문구가 들어가는 높이로 맞춘다(카드 폭 = 화면의 90% - 여백).
-            final textWidth = box.maxWidth * 0.9 - 10 - 36;
+            final textWidth = single
+                ? box.maxWidth - 36
+                : box.maxWidth * 0.9 - 10 - 36;
             final tallest = lines
                 .map(
                   (l) => (TextPainter(
-                    text: TextSpan(text: l, style: body),
+                    text: TextSpan(text: keepWords(l), style: body),
                     textDirection: TextDirection.ltr,
                     textScaler: scaler,
                     maxLines: 3,
@@ -422,46 +435,49 @@ class _InsightPagerState extends State<_InsightPager> {
                 )
                 .fold(0.0, (m, h) => h > m ? h : m);
             final height = 16 + scaler.scale(12) * 1.4 + 6 + tallest + 16 + 2;
-            return SizedBox(
-              height: height,
-              child: PageView.builder(
-                controller: _pages,
-                padEnds: false,
-                itemCount: lines.length,
-                onPageChanged: (i) => setState(() => _page = i),
-                itemBuilder: (context, i) => Padding(
-                  padding: const EdgeInsets.only(right: 10),
-                  child: Container(
-                    padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-                    decoration: BoxDecoration(
-                      color: c.benefitSoft,
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '파밍 일지 ${i + 1}/${lines.length}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                            color: c.benefitInk,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Expanded(
-                          child: Text(
-                            lines[i],
-                            maxLines: 3,
-                            overflow: TextOverflow.ellipsis,
-                            style: body,
-                          ),
-                        ),
-                      ],
+            Widget card(int i) => Container(
+              padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+              decoration: BoxDecoration(
+                color: c.benefitSoft,
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '파밍 일지 ${i + 1}/${lines.length}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: c.benefitInk,
                     ),
                   ),
-                ),
+                  const SizedBox(height: 6),
+                  Expanded(
+                    child: Text(
+                      keepWords(lines[i]),
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: body,
+                    ),
+                  ),
+                ],
               ),
+            );
+            return SizedBox(
+              height: height,
+              child: single
+                  ? card(0)
+                  : PageView.builder(
+                      controller: _pages,
+                      padEnds: false,
+                      itemCount: lines.length,
+                      onPageChanged: (i) => setState(() => _page = i),
+                      itemBuilder: (context, i) => Padding(
+                        padding: const EdgeInsets.only(right: 10),
+                        child: card(i),
+                      ),
+                    ),
             );
           },
         ),

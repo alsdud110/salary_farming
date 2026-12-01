@@ -126,7 +126,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       await tester.scrollUntilVisible(
-        find.text('Salary Farming 1.0.0'),
+        find.text('Salary Farming 1.1.0'),
         300,
         scrollable: find.byType(Scrollable).first,
       );
@@ -134,7 +134,7 @@ void main() {
       expect(symbol, findsOneWidget);
       expect(
         tester.getRect(symbol).bottom,
-        lessThan(tester.getRect(find.text('Salary Farming 1.0.0')).top),
+        lessThan(tester.getRect(find.text('Salary Farming 1.1.0')).top),
       );
       await tester.pumpWidget(const SizedBox.shrink());
     });

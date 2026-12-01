@@ -1,3 +1,4 @@
+import 'holidays.dart';
 import 'models.dart';
 import 'tax.dart';
 
@@ -105,24 +106,22 @@ class PayPeriod {
 ///
 /// 기준:
 /// - 한 달 금액(세전 연봉·세후 월급·월 계약금)은 세금·공제를 뗀 월 실수령액을
-///   그 달 근무일 수로 똑같이 나눠 하루치로 삼는다.
-/// - 시급은 급여가 쌓이는 시간(휴게시간 포함 여부는 설정)만큼, 일당은 그대로 하루치가 된다.
-/// - 하루치는 급여가 쌓이는 시간 동안 고르게 쌓인다. 휴게시간을 급여에 포함하면
-///   출근부터 퇴근까지 쭉, 포함하지 않으면 휴게시간에는 멈춘다.
+///   그 달 근무일 수(근무 요일 중 공휴일을 뺀 날)로 똑같이 나눠 하루치로 삼는다.
+/// - 시급은 일한 시간(출근~퇴근에서 휴게시간을 뺀 시간, 예: 8시간)만큼, 일당은 그대로 하루치가 된다.
+/// - 하루치는 출근부터 퇴근까지(예: 09:00~18:00 9시간) 점심에도 멈추지 않고 고르게 쌓인다.
 class SalaryCalculator {
   const SalaryCalculator._();
 
+  /// 근무 요일이고 공휴일(대체공휴일·선거일 포함, lib/holidays.dart)이 아닌 날.
   static bool isWorkday(WorkSettings s, DateTime date) =>
-      s.workWeekdays.contains(date.weekday);
+      s.workWeekdays.contains(date.weekday) && !isPublicHoliday(date);
 
-  /// [date] 가 속한 달의 근무일 수.
+  /// [date] 가 속한 달의 근무일 수(공휴일 제외).
   static int workdaysInMonth(WorkSettings s, DateTime date) {
     final days = DateTime(date.year, date.month + 1, 0).day;
     var count = 0;
     for (var d = 1; d <= days; d++) {
-      if (s.workWeekdays.contains(DateTime(date.year, date.month, d).weekday)) {
-        count++;
-      }
+      if (isWorkday(s, DateTime(date.year, date.month, d))) count++;
     }
     return count;
   }
@@ -145,7 +144,8 @@ class SalaryCalculator {
   static double? monthlyNet(WorkSettings s) {
     switch (s.payBasis) {
       case PayBasis.annualGross:
-        return payroll(s)!.net.toDouble();
+        // 사용자가 월 실수령을 직접 넣었으면 그 값을 쓴다.
+        return (s.netOverride ?? payroll(s)!.net).toDouble();
       case PayBasis.monthlyNet:
         return s.payAmount.toDouble();
       case PayBasis.monthlyGross:
@@ -161,8 +161,8 @@ class SalaryCalculator {
     if (!isWorkday(s, date)) return 0;
     switch (s.payBasis) {
       case PayBasis.hourly:
-        // 휴게시간을 급여에 포함하면 휴게시간도 시급으로 친다.
-        return s.payAmount * s.paidMinutesPerDay / 60 * _keepRatio(s);
+        // 휴게시간을 뺀 근무 시간만 시급으로 친다.
+        return s.payAmount * s.workMinutesPerDay / 60 * _keepRatio(s);
       case PayBasis.daily:
         return s.payAmount * _keepRatio(s);
       case PayBasis.annualGross:
@@ -209,10 +209,10 @@ class SalaryCalculator {
   }
 
   /// 하루에 급여가 쌓이는 시간(초).
-  static int workSecondsPerDay(WorkSettings s) => s.paidMinutesPerDay * 60;
+  static int workSecondsPerDay(WorkSettings s) => s.spanMinutesPerDay * 60;
 
   /// [now] 시각까지 그날 급여가 쌓인 시간(초).
-  /// 휴게시간을 급여에 포함하지 않으면 휴게시간은 빠진다.
+  /// 점심시간에도 멈추지 않는다.
   /// 화면에서 금액이 끊김 없이 오르도록 1초보다 작은 단위까지 센다.
   static double workedSeconds(WorkSettings s, DateTime now) {
     if (!isWorkday(s, now)) return 0;
@@ -226,15 +226,7 @@ class SalaryCalculator {
     final end = s.endMinute * 60.0;
     if (sec <= start) return 0;
     final clamped = sec < end ? sec : end;
-    var worked = clamped - start;
-    if (s.hasBreak && !s.paidBreak) {
-      final bStart = s.breakStartMinute * 60.0;
-      final bEnd = s.breakEndMinute * 60.0;
-      if (clamped > bStart) {
-        worked -= (clamped < bEnd ? clamped : bEnd) - bStart;
-      }
-    }
-    return worked;
+    return clamped - start;
   }
 
   /// [date] 에 번 급여. 오늘이면 [now] 까지, 지난 날이면 하루치 전부, 앞날이면 0.
@@ -270,10 +262,10 @@ class SalaryCalculator {
     return WorkPhase.working;
   }
 
-  /// 지금 급여가 쌓이고 있는지. 근무 중이거나, 휴게시간을 급여에 포함한 휴게 중.
+  /// 지금 급여가 쌓이고 있는지. 출근부터 퇴근 전까지(휴게 중 포함).
   static bool isGrowing(WorkSettings s, DateTime now) {
     final p = phase(s, now);
-    return p == WorkPhase.working || (p == WorkPhase.onBreak && s.paidBreak);
+    return p == WorkPhase.working || p == WorkPhase.onBreak;
   }
 
   /// 근무 중 1초에 쌓이는 금액.
