@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../motion.dart';
 import '../theme.dart';
 import '../widgets/brand_symbol.dart';
+import '../widgets/text_motion.dart';
 
 /// 앱을 켤 때 잠깐 보이는 화면. 브랜드 심볼과 이름이 fade in 된 뒤 [onDone]을 부른다.
 class SplashScreen extends StatefulWidget {
@@ -61,12 +62,15 @@ class _SplashScreenState extends State<SplashScreen>
             children: [
               BrandSymbol(size: 112),
               SizedBox(height: 16),
-              Text(
-                '월급파밍',
-                style: TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w600,
-                  color: context.colors.ink,
+              BlurIn(
+                duration: SplashScreen.fadeIn,
+                child: Text(
+                  '월급파밍',
+                  style: TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w600,
+                    color: context.colors.ink,
+                  ),
                 ),
               ),
             ],
