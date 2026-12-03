@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 
 import 'theme.dart';
+import 'widgets/text_motion.dart';
 
 /// 앱 전체 모션 규칙.
 ///
@@ -91,6 +92,13 @@ void showAppToast(
         _Notice(message: message, hold: duration, slide: false, onDone: remove),
   );
 }
+
+const _noticeText = TextStyle(
+  fontFamily: appFont,
+  color: Colors.white,
+  fontSize: 14,
+  height: 1.4,
+);
 
 class _Notice extends StatefulWidget {
   const _Notice({
@@ -182,15 +190,14 @@ class _NoticeState extends State<_Notice> with TickerProviderStateMixin {
           mainAxisSize: widget.slide ? MainAxisSize.max : MainAxisSize.min,
           children: [
             Flexible(
-              child: Text(
-                widget.message,
-                style: const TextStyle(
-                  fontFamily: appFont,
-                  color: Colors.white,
-                  fontSize: 14,
-                  height: 1.4,
-                ),
-              ),
+              // 스낵바(적립 직후 한마디)는 글자가 톡톡 튀어오르고, 토스트는 그대로.
+              child: widget.slide
+                  ? PopInText(
+                      widget.message,
+                      delay: Motion.enter,
+                      style: _noticeText,
+                    )
+                  : Text(widget.message, style: _noticeText),
             ),
             if (widget.actionLabel != null) ...[
               const SizedBox(width: 8),
