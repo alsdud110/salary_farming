@@ -13,6 +13,7 @@ import '../widgets/theme_toggle_tile.dart';
 import '../widgets/time_wheel_sheet.dart';
 import '../widgets/settings_steps.dart';
 import '../widgets/work_settings_form.dart';
+import 'home_screen.dart' show HomeTileCountButtons;
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key, required this.store});
@@ -133,6 +134,22 @@ class SettingsScreen extends StatelessWidget {
                           builder: (_) => TemplatesScreen(store: store),
                         ),
                       ),
+                    ),
+                    const Divider(indent: 16, endIndent: 16),
+                    ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 6,
+                      ),
+                      title: const Text(
+                        '홈에 보일 칸',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: const Text('고정한 혜택 다음 자주 받는 순서로 채워요'),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                      child: HomeTileCountButtons(store: store),
                     ),
                   ],
                 ),
@@ -478,7 +495,11 @@ class _TemplateGroup extends StatelessWidget {
                 templates[i].name,
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
-              subtitle: Text(templates[i].frequency.label),
+              subtitle: Text(
+                templates[i].pinned
+                    ? '${templates[i].frequency.label} · 홈 고정'
+                    : templates[i].frequency.label,
+              ),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [

@@ -302,6 +302,7 @@ class BenefitTemplate {
     required this.category,
     required this.frequency,
     this.isDefault = false,
+    this.pinned = false,
   });
 
   final String id;
@@ -314,11 +315,15 @@ class BenefitTemplate {
   final UseFrequency frequency;
   final bool isDefault;
 
+  /// 홈에 고정. 고정한 혜택은 빈도와 상관없이 홈 칸 앞쪽에 놓인다.
+  final bool pinned;
+
   BenefitTemplate copyWith({
     String? name,
     String? icon,
     int? amount,
     UseFrequency? frequency,
+    bool? pinned,
   }) => BenefitTemplate(
     id: id,
     name: name ?? this.name,
@@ -327,6 +332,7 @@ class BenefitTemplate {
     category: category,
     frequency: frequency ?? this.frequency,
     isDefault: isDefault,
+    pinned: pinned ?? this.pinned,
   );
 
   Map<String, dynamic> toJson() => {
@@ -337,6 +343,7 @@ class BenefitTemplate {
     'category': category.name,
     'frequency': frequency.name,
     'isDefault': isDefault,
+    'pinned': pinned,
   };
 
   factory BenefitTemplate.fromJson(Map<String, dynamic> j) => BenefitTemplate(
@@ -347,6 +354,7 @@ class BenefitTemplate {
     category: BenefitCategory.values.byName(j['category'] as String),
     frequency: UseFrequency.values.byName(j['frequency'] as String),
     isDefault: j['isDefault'] as bool? ?? false,
+    pinned: j['pinned'] as bool? ?? false,
   );
 }
 

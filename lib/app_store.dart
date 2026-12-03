@@ -35,6 +35,7 @@ class AppStore extends ChangeNotifier {
   static const _darkThemeKey = 'dark_theme';
   static const _paydayAlertKey = 'payday_alert';
   static const _paydayAlertMinuteKey = 'payday_alert_minute';
+  static const _homeTileCountKey = 'home_tile_count';
 
   final DateTime Function() _clock;
   SharedPreferences? _prefs;
@@ -48,6 +49,10 @@ class AppStore extends ChangeNotifier {
   bool _darkTheme = false;
   bool _paydayAlert = false;
   int _paydayAlertMinute = defaultPaydayAlertMinute;
+  int _homeTileCount = homeTileCounts.first;
+
+  /// 홈 "무엇을 파밍했나요?"에 놓을 수 있는 칸 수(한 줄 3칸, 두 줄 6칸).
+  static const homeTileCounts = [3, 6];
 
   /// 급여일 알림 기본 시각(오전 9시).
   static const defaultPaydayAlertMinute = 9 * 60;
@@ -77,15 +82,22 @@ class AppStore extends ChangeNotifier {
   /// 급여일 알림 시각(자정 기준 분).
   int get paydayAlertMinute => _paydayAlertMinute;
 
-  /// 홈에 놓는 순서: 사용 빈도가 높은 것부터.
+  /// 홈에 놓는 순서: 홈에 고정한 것 먼저(목록 순서, 새로 등록한 것이 맨 앞), 그다음 사용 빈도가 높은 것부터(같으면 만든 순서).
   List<BenefitTemplate> get templatesByFrequency {
     final list = [..._templates];
     mergeSort<BenefitTemplate>(
       list,
-      compare: (a, b) => a.frequency.index.compareTo(b.frequency.index),
+      compare: (a, b) => a.pinned != b.pinned
+          ? (a.pinned ? -1 : 1)
+          : a.pinned
+          ? 0
+          : a.frequency.index.compareTo(b.frequency.index),
     );
     return list;
   }
+
+  /// 홈에 보일 혜택 칸 수(3 또는 6). 기본 3.
+  int get homeTileCount => _homeTileCount;
 
   Future<void> load() async {
     _prefs = await SharedPreferences.getInstance();
@@ -95,6 +107,10 @@ class AppStore extends ChangeNotifier {
     _paydayAlert = _prefs!.getBool(_paydayAlertKey) ?? false;
     _paydayAlertMinute =
         _prefs!.getInt(_paydayAlertMinuteKey) ?? defaultPaydayAlertMinute;
+    final tiles = _prefs!.getInt(_homeTileCountKey);
+    _homeTileCount = homeTileCounts.contains(tiles)
+        ? tiles!
+        : homeTileCounts.first;
     final raw = _prefs!.getString(_key);
     if (raw == null) {
       _templates = [...defaultTemplates];
@@ -275,8 +291,11 @@ class AppStore extends ChangeNotifier {
     required String icon,
     required int amount,
     required UseFrequency frequency,
+    bool pinned = false,
   }) async {
-    _templates.add(
+    // 고정해 등록한 혜택은 목록 맨 앞에 넣어 홈 첫 칸에 바로 보이게 한다.
+    _templates.insert(
+      pinned ? 0 : _templates.length,
       BenefitTemplate(
         id: _newId('t'),
         name: name,
@@ -284,16 +303,39 @@ class AppStore extends ChangeNotifier {
         amount: amount,
         category: BenefitCategory.custom,
         frequency: frequency,
+        pinned: pinned,
       ),
     );
+    _trimPins();
     await _save();
   }
 
   Future<void> updateTemplate(BenefitTemplate t) async {
     final i = _templates.indexWhere((e) => e.id == t.id);
     if (i < 0) return;
-    _templates[i] = t;
+    if (t.pinned && !_templates[i].pinned) {
+      // 새로 고정한 혜택은 맨 앞으로(홈 첫 칸)
+      _templates
+        ..removeAt(i)
+        ..insert(0, t);
+    } else {
+      _templates[i] = t;
+    }
+    _trimPins();
     await _save();
+  }
+
+  /// 고정은 홈 칸 수까지만. 넘치면 목록 뒤쪽(가장 오래 고정한 것)부터 푼다.
+  bool _trimPins() {
+    var kept = 0;
+    var changed = false;
+    for (final (i, t) in _templates.indexed) {
+      if (!t.pinned) continue;
+      if (++kept <= _homeTileCount) continue;
+      _templates[i] = t.copyWith(pinned: false);
+      changed = true;
+    }
+    return changed;
   }
 
   Future<void> removeTemplate(String id) async {
@@ -314,6 +356,18 @@ class AppStore extends ChangeNotifier {
     _farmHaptic = on;
     notifyListeners();
     await _prefs?.setBool(_hapticKey, on);
+  }
+
+  /// 홈 칸 수. 기기 취향이라 모든 데이터 지우기에도 남긴다.
+  Future<void> setHomeTileCount(int count) async {
+    assert(homeTileCounts.contains(count));
+    _homeTileCount = count;
+    if (_trimPins()) {
+      await _save();
+    } else {
+      notifyListeners();
+    }
+    await _prefs?.setInt(_homeTileCountKey, count);
   }
 
   /// 라이트 ↔ 다크. 기기 취향이라 모든 데이터 지우기에도 남긴다.

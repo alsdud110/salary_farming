@@ -45,6 +45,7 @@ class _TemplateSheetState extends State<_TemplateSheet> {
   late final TextEditingController _amount;
   late String _icon;
   late UseFrequency _frequency;
+  late bool _pinned;
   String? _nameError;
   String? _amountError;
 
@@ -58,6 +59,7 @@ class _TemplateSheetState extends State<_TemplateSheet> {
     _amount = TextEditingController(text: t == null ? '' : comma(t.amount));
     _icon = t?.icon ?? iconChoices.first;
     _frequency = t?.frequency ?? UseFrequency.often;
+    _pinned = t?.pinned ?? true;
   }
 
   @override
@@ -87,6 +89,7 @@ class _TemplateSheetState extends State<_TemplateSheet> {
         icon: _icon,
         amount: amount!,
         frequency: _frequency,
+        pinned: _pinned,
       );
     } else {
       await widget.store.updateTemplate(
@@ -95,6 +98,7 @@ class _TemplateSheetState extends State<_TemplateSheet> {
           icon: _icon,
           amount: amount,
           frequency: _frequency,
+          pinned: _pinned,
         ),
       );
     }
@@ -141,7 +145,7 @@ class _TemplateSheetState extends State<_TemplateSheet> {
               children: [
                 Expanded(
                   child: Text(
-                    _isNew ? '내 혜택 만들기' : '혜택 고치기',
+                    _isNew ? '파밍 등록' : '혜택 고치기',
                     style: const TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.w600,
@@ -225,8 +229,19 @@ class _TemplateSheetState extends State<_TemplateSheet> {
               '자주 받는 혜택일수록 홈 화면 앞쪽에 놓여요',
               style: TextStyle(fontSize: 12, color: context.colors.inkSoft),
             ),
-            const SizedBox(height: 24),
-            FilledButton(onPressed: _save, child: const Text('저장')),
+            const SizedBox(height: 12),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text(
+                '홈에 고정',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              subtitle: const Text('빈도와 상관없이 홈 칸 앞쪽에 늘 놓여요'),
+              value: _pinned,
+              onChanged: (v) => setState(() => _pinned = v),
+            ),
+            const SizedBox(height: 16),
+            FilledButton(onPressed: _save, child: Text(_isNew ? '추가하기' : '저장')),
             if (!_isNew) ...[
               const SizedBox(height: 4),
               TextButton(

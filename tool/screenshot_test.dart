@@ -281,6 +281,52 @@ void main() {
     });
   }
 
+  // 홈 6칸 + '가끔' 혜택 하나를 홈에 고정(첫 칸에 온다).
+  testWidgets('22_home_six_tiles', (tester) async {
+    tester.view.physicalSize = const Size(824, 1830);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    final store = AppStore(clock: () => DateTime(2026, 11, 26, 15, 0));
+    await store.load();
+    await store.saveSettings(
+      const WorkSettings(
+        jobType: JobType.fullTime,
+        payBasis: PayBasis.annualGross,
+        payAmount: 40000000,
+        nonTaxableMonthly: WorkSettings.defaultNonTaxableMonthly,
+        workWeekdays: {1, 2, 3, 4, 5},
+        startMinute: 9 * 60,
+        endMinute: 18 * 60,
+        breakStartMinute: 12 * 60,
+        breakEndMinute: 13 * 60,
+      ),
+    );
+    await store.setHomeTileCount(6);
+    await store.updateTemplate(store.templates.last.copyWith(pinned: true));
+
+    await tester.pumpWidget(SalaryFarmingApp(store: store));
+    await tester.pump(const Duration(milliseconds: 600));
+    await settle(tester);
+    await tester.drag(find.byType(ListView), const Offset(0, -620));
+    await settle(tester);
+    // 혼자 돌려도 아이콘이 보이게 화면의 그림을 먼저 읽는다.
+    await tester.runAsync(() async {
+      for (final e in find.byType(Image).evaluate()) {
+        await precacheImage((e.widget as Image).image, e);
+      }
+    });
+    await settle(tester);
+    await shot(tester, '22_home_six_tiles');
+
+    // 홈 편집 시트(혜택마다 홈에 고정 체크, 칸 수)
+    await tester.tap(find.text('홈 편집'));
+    await tester.pump(const Duration(milliseconds: 600));
+    await settle(tester);
+    await shot(tester, '23_home_edit_sheet');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   // 일간: 점심시간에 몰린 혜택은 아이콘 하나 + 개수, 누르면 펼쳐진다.
   testWidgets('09b_stats_day_cluster', (tester) async {
     tester.view.physicalSize = const Size(824, 1830);

@@ -17,9 +17,7 @@ import '../widgets/farm_burst.dart';
 import '../widgets/live_amount.dart';
 import '../widgets/template_sheet.dart';
 import '../widgets/text_motion.dart';
-
-/// 홈에 바로 놓는 혜택 수(한 줄). 나머지와 직접 추가는 "전체 보기"·"파밍하기" 시트에 있다.
-const _homeTileCount = 3;
+import '../widgets/work_settings_form.dart' show ChoiceButtons;
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.store, this.onOpenSettings});
@@ -120,6 +118,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       showTemplateSheet(context, store, template: t);
   void _add() => showTemplateSheet(context, store);
 
+  /// 홈 칸에 놓을 혜택 고르기(홈에 고정)와 칸 수.
+  void _openHomeTilesSheet() => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    sheetAnimationStyle: Motion.sheet,
+    builder: (_) => _HomeTilesSheet(store: store),
+  );
+
   Future<void> _openFarmSheet() async {
     final picked = await showModalBottomSheet<BenefitTemplate>(
       context: context,
@@ -150,7 +157,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final todayRecords = store.recordsOn(now);
     final benefit = todayRecords.fold(0, (sum, r) => sum + r.amount);
     final phase = SalaryCalculator.phase(settings, now);
-    final tiles = store.templatesByFrequency.take(_homeTileCount).toList();
+    final tiles = store.templatesByFrequency.take(store.homeTileCount).toList();
 
     return SafeArea(
       bottom: false,
@@ -201,9 +208,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           const SizedBox(height: 28),
           _SectionTitle(
             '무엇을 파밍했나요?',
-            trailing: TextButton(
-              onPressed: _openFarmSheet,
-              child: const Text('전체 보기'),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextButton(
+                  onPressed: _openHomeTilesSheet,
+                  child: const Text('홈 편집'),
+                ),
+                TextButton(
+                  onPressed: _openFarmSheet,
+                  child: const Text('전체 보기'),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 4),
@@ -1054,7 +1070,7 @@ class AddBenefitTile extends StatelessWidget {
   }
 }
 
-/// 골드 "직접 추가" 버튼. 내 혜택을 만드는 시트를 바로 연다(전체 혜택은 '전체 보기').
+/// 골드 "직접 추가" 버튼. 파밍 등록 시트를 바로 연다(등록하면 홈 첫 칸에 고정)(전체 혜택은 '전체 보기').
 class _AddButton extends StatelessWidget {
   const _AddButton({required this.onPressed});
   final VoidCallback onPressed;
@@ -1075,6 +1091,123 @@ class _AddButton extends StatelessWidget {
 }
 
 /// 모든 혜택을 분류별로 보고 골라 적립하는 시트. 고른 혜택을 돌려준다.
+/// 홈 칸 수(3·6) 고르기. 급여 주기(월급·주급)와 같은 반반 선택 버튼.
+class HomeTileCountButtons extends StatelessWidget {
+  const HomeTileCountButtons({super.key, required this.store});
+
+  final AppStore store;
+
+  @override
+  Widget build(BuildContext context) => ChoiceButtons<int>(
+    options: [for (final n in AppStore.homeTileCounts) (n, '$n칸')],
+    selected: store.homeTileCount,
+    onChanged: (v) => store.setHomeTileCount(v!),
+  );
+}
+
+/// 홈 편집: 혜택마다 "홈에 고정"을 켜고 끄고, 홈 칸 수(3·6)를 고른다.
+/// 고른 혜택이 홈 앞쪽에 오고, 남은 칸은 자주 받는 순서로 채운다.
+/// 고정은 칸 수까지만이고, 넘치면 가장 오래 고정한 것이 풀린다(AppStore).
+class _HomeTilesSheet extends StatefulWidget {
+  const _HomeTilesSheet({required this.store});
+
+  final AppStore store;
+
+  @override
+  State<_HomeTilesSheet> createState() => _HomeTilesSheetState();
+}
+
+class _HomeTilesSheetState extends State<_HomeTilesSheet> {
+  AppStore get store => widget.store;
+
+  // 체크하면 고정한 혜택이 목록 맨 앞으로 옮겨지지만, 시트를 연 동안에는 줄이 움직이지 않게 연 순서를 쓴다.
+  late final _order = {for (final (i, t) in store.templates.indexed) t.id: i};
+
+  @override
+  Widget build(BuildContext context) {
+    return DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.75,
+      maxChildSize: 0.9,
+      builder: (context, scroll) => ListenableBuilder(
+        listenable: store,
+        builder: (context, _) {
+          final pinned = store.templates.where((t) => t.pinned).length;
+          final rows = [...store.templates]
+            ..sort((a, b) => _order[a.id]!.compareTo(_order[b.id]!));
+          return ListView(
+            controller: scroll,
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
+            children: [
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      '홈 편집',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: '닫기',
+                    onPressed: () => Navigator.pop(context),
+                    icon: Icon(Icons.close, color: context.colors.inkSoft),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '칸 수만큼 고를 수 있어요. 더 고르면 가장 먼저 고른 혜택이 풀리고, 남은 칸은 자주 받는 순서로 채워요',
+                style: TextStyle(fontSize: 14, color: context.colors.inkSoft),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                '홈에 보일 칸',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 8),
+              HomeTileCountButtons(store: store),
+              const SizedBox(height: 16),
+              Text(
+                '홈에 고정 $pinned / ${store.homeTileCount}',
+                style: TextStyle(fontSize: 13, color: context.colors.inkSoft),
+              ),
+              const SizedBox(height: 8),
+              Card(
+                child: Column(
+                  children: [
+                    for (final (i, t) in rows.indexed) ...[
+                      if (i > 0) const Divider(indent: 16, endIndent: 16),
+                      CheckboxListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                        ),
+                        secondary: BenefitGlyph(t.icon, size: 40),
+                        title: Text(
+                          t.name,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        subtitle: Text(
+                          '${t.frequency.label} · ${won(t.amount)}',
+                        ),
+                        value: t.pinned,
+                        onChanged: (v) =>
+                            store.updateTemplate(t.copyWith(pinned: v)),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
 class _FarmSheet extends StatefulWidget {
   const _FarmSheet({
     required this.store,

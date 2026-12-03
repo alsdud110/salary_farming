@@ -715,7 +715,7 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
-    testWidgets('홈: 노란 직접 추가 버튼은 혜택 만들기 시트를 연다', (tester) async {
+    testWidgets('홈: 노란 직접 추가 버튼은 파밍 등록 시트를 연다', (tester) async {
       await openHome(tester);
       final button = find.widgetWithText(FilledButton, '직접 추가');
       await tester.scrollUntilVisible(
@@ -728,7 +728,7 @@ void main() {
       await tester.tap(button);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
-      expect(find.text('내 혜택 만들기'), findsOneWidget);
+      expect(find.text('파밍 등록'), findsOneWidget);
       // 시트가 화면 꼭대기까지 덮지 않고(뒤 배경이 보이게) 90% 안에서 멈춘다.
       final sheetTop = tester.getTopLeft(find.byType(BottomSheet)).dy;
       expect(sheetTop, greaterThan(0));
@@ -736,7 +736,7 @@ void main() {
       await tester.tap(find.byTooltip('닫기'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
-      expect(find.text('내 혜택 만들기'), findsNothing);
+      expect(find.text('파밍 등록'), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
     });
 

@@ -173,7 +173,11 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     // 급여일이 없으면 알림을 켤 수 없다.
     final alert = find.byKey(const ValueKey('paydayAlert'));
+    // 설정 목록이 길어 알림 줄은 내려야 만들어진다.
+    await tester.scrollUntilVisible(alert, 300);
     expect(tester.widget<SwitchListTile>(alert).onChanged, isNull);
+    await tester.ensureVisible(find.text('급여 받는 날'));
+    await tester.pump();
 
     // 급여 받는 날 → 급여일 한 장만 열린다. 고르기 전에는 저장할 수 없다.
     expect(find.text('아직 정하지 않았어요'), findsOneWidget);
@@ -196,7 +200,9 @@ void main() {
     expect(store.currentSettings!.payday, const Payday.monthly(25));
     expect(find.text('매달 25일'), findsOneWidget);
 
-    // 알림 켜기 → 알림 시간이 보인다.
+    // 알림 켜기 → 알림 시간이 보인다(설정 목록이 길어 화면 밖일 수 있다).
+    await tester.ensureVisible(alert);
+    await tester.pump();
     await tester.tap(alert);
     await tester.pump(const Duration(seconds: 1));
     expect(store.paydayAlert, isTrue);
