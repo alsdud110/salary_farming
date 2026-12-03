@@ -341,20 +341,6 @@ ThemeData buildTheme({bool dark = false}) {
       actionTextColor: AppColors.coin,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
     ),
-    segmentedButtonTheme: SegmentedButtonThemeData(
-      style: SegmentedButton.styleFrom(
-        backgroundColor: c.card,
-        foregroundColor: c.inkSoft,
-        selectedBackgroundColor: AppColors.field,
-        selectedForegroundColor: Colors.white,
-        side: BorderSide(color: c.line),
-        minimumSize: const Size(0, 48),
-        textStyle: text.labelLarge?.copyWith(
-          fontSize: 14,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-    ),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: c.paper,
       surfaceTintColor: Colors.transparent,

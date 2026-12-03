@@ -11,6 +11,7 @@ import '../widgets/benefit_glyph.dart';
 import '../widgets/farm_charts.dart';
 import '../widgets/text_motion.dart';
 import '../widgets/top_benefits.dart';
+import '../widgets/work_settings_form.dart' show ChoiceButtons;
 import 'share_screen.dart';
 
 class StatsScreen extends StatefulWidget {
@@ -142,14 +143,10 @@ class _StatsScreenState extends State<StatsScreen> {
                   style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600),
                 ),
               ),
-              SegmentedButton<PeriodKind>(
-                showSelectedIcon: false,
-                segments: [
-                  for (final k in PeriodKind.values)
-                    ButtonSegment(value: k, label: Text(k.label)),
-                ],
-                selected: {period.kind},
-                onSelectionChanged: (v) => _setKind(v.first),
+              ChoiceButtons<PeriodKind>(
+                options: [for (final k in PeriodKind.values) (k, k.label)],
+                selected: period.kind,
+                onChanged: (v) => _setKind(v!),
               ),
               const SizedBox(height: 8),
               Row(

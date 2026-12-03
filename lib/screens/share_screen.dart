@@ -13,6 +13,7 @@ import '../motion.dart';
 import '../theme.dart';
 import '../widgets/brand_symbol.dart';
 import '../widgets/top_benefits.dart';
+import '../widgets/work_settings_form.dart' show ChoiceButtons;
 
 /// 결산 이미지에 무엇까지 보여줄지.
 enum ShareScope {
@@ -131,16 +132,12 @@ class _ShareScreenState extends State<ShareScreen> {
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 380),
-                child: SegmentedButton<ShareScope>(
-                  showSelectedIcon: false,
-                  segments: [
-                    for (final s in ShareScope.values)
-                      ButtonSegment(value: s, label: Text(s.label)),
-                  ],
-                  selected: {_scope},
-                  onSelectionChanged: _busy
-                      ? null
-                      : (v) => setState(() => _scope = v.first),
+                child: ChoiceButtons<ShareScope>(
+                  options: [for (final s in ShareScope.values) (s, s.label)],
+                  selected: _scope,
+                  onChanged: (v) {
+                    if (!_busy) setState(() => _scope = v!);
+                  },
                 ),
               ),
             ),

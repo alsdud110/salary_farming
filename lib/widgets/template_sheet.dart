@@ -7,6 +7,7 @@ import '../models.dart';
 import '../motion.dart';
 import '../theme.dart';
 import 'benefit_glyph.dart';
+import 'work_settings_form.dart' show ChoiceButtons;
 
 /// 혜택 템플릿을 새로 만들거나 고치는 시트. [template] 이 null 이면 새로 만든다.
 Future<void> showTemplateSheet(
@@ -215,14 +216,10 @@ class _TemplateSheetState extends State<_TemplateSheet> {
               style: TextStyle(fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 12),
-            SegmentedButton<UseFrequency>(
-              showSelectedIcon: false,
-              segments: [
-                for (final f in UseFrequency.values)
-                  ButtonSegment(value: f, label: Text(f.label)),
-              ],
-              selected: {_frequency},
-              onSelectionChanged: (v) => setState(() => _frequency = v.first),
+            ChoiceButtons<UseFrequency>(
+              options: [for (final f in UseFrequency.values) (f, f.label)],
+              selected: _frequency,
+              onChanged: (v) => setState(() => _frequency = v!),
             ),
             const SizedBox(height: 8),
             Text(
