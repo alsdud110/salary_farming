@@ -9,6 +9,7 @@ import '../motion.dart';
 import '../theme.dart';
 import '../widgets/benefit_glyph.dart';
 import '../widgets/farm_charts.dart';
+import '../widgets/text_motion.dart';
 import '../widgets/top_benefits.dart';
 import 'share_screen.dart';
 
@@ -248,7 +249,8 @@ class _HarvestHero extends StatelessWidget {
   /// 지난 기간 합계. 기록이 없으면 null(비교 문구를 숨긴다).
   final PeriodTotals? previous;
 
-  String? get _compare {
+  /// 비교 문구와, 더 챙겼을 때 밑줄을 그을 금액 부분.
+  (String, String?)? get _compare {
     final p = previous;
     if (p == null) return null;
     final (name, with_) = switch (kind) {
@@ -258,10 +260,10 @@ class _HarvestHero extends StatelessWidget {
       PeriodKind.year => ('작년', '작년과'),
     };
     final diff = totals.benefit - p.benefit;
-    if (diff == 0) return '$with_ 같아요';
+    if (diff == 0) return ('$with_ 같아요', null);
     return diff > 0
-        ? '$name보다 +${won(diff)} 더 챙겼어요'
-        : '$name보다 ${won(-diff)} 적어요';
+        ? ('$name보다 +${won(diff)} 더 챙겼어요', '+${won(diff)}')
+        : ('$name보다 ${won(-diff)} 적어요', null);
   }
 
   @override
@@ -285,8 +287,9 @@ class _HarvestHero extends StatelessWidget {
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(
-              '${totals.benefit > 0 ? '+' : ''}${won(totals.benefit)}',
+            child: CountUpText(
+              value: totals.benefit,
+              format: (v) => '${v > 0 ? '+' : ''}${won(v)}',
               style: const TextStyle(
                 color: AppColors.benefitOnDark,
                 fontSize: 38,
@@ -299,8 +302,14 @@ class _HarvestHero extends StatelessWidget {
           ),
           if (compare != null) ...[
             const SizedBox(height: 4),
-            Text(
-              compare,
+            MarkText(
+              compare.$1,
+              // 기간을 바꾸면 밑줄을 다시 긋는다.
+              key: ValueKey(compare.$1),
+              mark: compare.$2 ?? '',
+              kind: MarkKind.underline,
+              color: AppColors.benefitOnDark,
+              delay: const Duration(milliseconds: 600),
               style: const TextStyle(
                 color: AppColors.fieldMuted,
                 fontSize: 13,
