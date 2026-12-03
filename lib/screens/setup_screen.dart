@@ -11,6 +11,7 @@ import '../theme.dart';
 import '../widgets/benefit_glyph.dart';
 import '../widgets/brand_symbol.dart';
 import '../widgets/settings_steps.dart';
+import '../widgets/text_motion.dart';
 import '../widgets/work_settings_form.dart';
 import 'intro_view.dart';
 
@@ -376,8 +377,10 @@ class _ReadyView extends StatelessWidget {
                 const SizedBox(height: 8),
                 const StaggerIn(
                   index: 1,
-                  child: Text(
+                  child: ShimmerText(
                     '월급파밍을 시작할까요?',
+                    color: AppColors.coin,
+                    delay: Duration(milliseconds: 500),
                     style: TextStyle(fontSize: 28, fontWeight: FontWeight.w600),
                   ),
                 ),
