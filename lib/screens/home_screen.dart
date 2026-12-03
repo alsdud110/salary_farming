@@ -16,6 +16,7 @@ import '../widgets/brand_symbol.dart';
 import '../widgets/farm_burst.dart';
 import '../widgets/live_amount.dart';
 import '../widgets/template_sheet.dart';
+import '../widgets/text_motion.dart';
 
 /// 홈에 바로 놓는 혜택 수(한 줄). 나머지와 직접 추가는 "전체 보기"·"파밍하기" 시트에 있다.
 const _homeTileCount = 3;
@@ -551,9 +552,7 @@ class _WorkProgress extends StatelessWidget {
         return '오늘 근무 끝, 수고했어요';
       case WorkPhase.dayOff:
         final holiday = holidayName(now);
-        return holiday == null
-            ? '오늘은 근무가 없는 날이에요'
-            : '오늘은 $holiday이라 쉬는 날이에요';
+        return holiday == null ? '오늘은 근무가 없는 날이에요' : '오늘은 $holiday이라 쉬는 날이에요';
     }
   }
 
@@ -729,7 +728,6 @@ class _PhaseChip extends StatelessWidget {
 String _mmdd(int month, int day) =>
     '${month.toString().padLeft(2, '0')}/${day.toString().padLeft(2, '0')}';
 
-
 class _MonthCard extends StatelessWidget {
   const _MonthCard({
     required this.now,
@@ -834,15 +832,25 @@ class _PaydayChip extends StatelessWidget {
         color: isPayday ? context.colors.secondary : context.colors.shade,
         borderRadius: BorderRadius.circular(20),
       ),
-      child: Text(
-        isPayday ? '오늘 $word날' : '$word날 D-${period.daysUntilEnd(now)}',
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w500,
-          color: isPayday ? context.colors.fieldText : context.colors.inkSoft,
-          fontFeatures: tabular,
-        ),
-      ),
+      child: isPayday
+          ? WaveText(
+              '오늘 $word날',
+              delay: const Duration(milliseconds: 400),
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: context.colors.fieldText,
+              ),
+            )
+          : Text(
+              '$word날 D-${period.daysUntilEnd(now)}',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: context.colors.inkSoft,
+                fontFeatures: tabular,
+              ),
+            ),
     );
   }
 }
