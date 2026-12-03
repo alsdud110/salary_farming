@@ -8,6 +8,7 @@ import '../widgets/benefit_glyph.dart';
 import '../theme.dart';
 import '../widgets/brand_symbol.dart';
 import '../widgets/farm_charts.dart';
+import '../widgets/text_motion.dart';
 
 /// 첫 실행 소개 3장. 마지막 장의 "내 정보 입력하기" 로 설정을 시작한다.
 /// 각 장의 데모 애니메이션은 그 장이 화면에 들어올 때마다 처음부터 재생된다.
@@ -86,16 +87,19 @@ class _IntroViewState extends State<IntroView> {
                 // 첫 장은 브랜드 심볼로 시작한다.
                 leading: const BrandSymbol(size: 88),
                 title: '일하는 동안\n월급이 자라는 걸 지켜보세요',
+                mark: '월급이 자라는',
                 body: '출근해서 퇴근할 때까지 월급이 쌓여요.\n점심시간에도 쉬지 않고요.',
                 demo: _GrowingDemo(active: _page == 0),
               ),
               _IntroPage(
                 title: '회사에서 챙긴 것도\n다 내가 번 돈이에요',
+                mark: '내가 번 돈',
                 body: '탕비실 간식, 점심 법카, 사내 헬스장까지.\n한 번 누르면 오늘 번 돈에 더해져요.',
                 demo: _BenefitDemo(active: _page == 1),
               ),
               _IntroPage(
                 title: '하루, 한 달, 일 년\n얼마 벌었는지 한눈에',
+                mark: '한눈에',
                 body: '일·월·연도별 통계로\n월급과 회사에서 챙긴 돈을 함께 결산해요.',
                 demo: _StatsDemo(
                   active: _page == 2,
@@ -146,6 +150,7 @@ class _IntroPage extends StatelessWidget {
   const _IntroPage({
     this.leading,
     required this.title,
+    required this.mark,
     required this.body,
     required this.demo,
   });
@@ -153,6 +158,9 @@ class _IntroPage extends StatelessWidget {
   /// 제목 위에 놓는 그림(첫 장의 브랜드 심볼).
   final Widget? leading;
   final String title;
+
+  /// 제목에서 형광펜으로 칠할 핵심어. 제목 줄이 다 나온 뒤 칠해진다.
+  final String mark;
   final String body;
   final Widget demo;
 
@@ -179,8 +187,11 @@ class _IntroPage extends StatelessWidget {
               for (final (i, line) in title.split('\n').indexed)
                 StaggerIn(
                   index: i,
-                  child: Text(
+                  child: MarkText(
                     line,
+                    mark: mark,
+                    color: AppColors.coin.withValues(alpha: 0.4),
+                    delay: const Duration(milliseconds: 500),
                     style: const TextStyle(
                       fontSize: 28,
                       height: 1.3,
