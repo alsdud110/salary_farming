@@ -1,7 +1,7 @@
 # 월급파밍 (salary_farming)
 
 일하는 동안 오늘 번 월급과 회사에서 챙긴 혜택(탕비실 커피, 점심 식대 등)을 실시간으로 보여주는 직장인용 Flutter 앱.
-서버·회원가입 없음. 모든 데이터는 기기 안(SharedPreferences)에만 저장한다. iOS 홈 화면 위젯(이번 달 누적 월급)이 있다.
+서버·회원가입 없음. 모든 데이터는 기기 안(SharedPreferences)에만 저장한다. 홈 화면 위젯(오늘의 총 수확, iOS·안드로이드)이 있다.
 
 ## 작업 규칙 (사용자 선호)
 
@@ -10,6 +10,7 @@
 - "수정하지 말고 보고해"라고 하면 코드는 건드리지 않고 분석만 보고한다.
 - 동작을 설명할 때는 함수 이름만 보고 짐작하지 말고 **실제 화면이 쓰는 계산을 따라가서** 확인한다(예: 홈 월 누적은 `monthSalary`가 아니라 `monthElapsedRatio`를 쓴다).
 - 화면을 바꾸면 캡처를 뽑아 직접 보고 확인한 뒤 보고한다(아래 "실행·검증").
+- **수정을 요청받으면 늘 시뮬레이터(iPhone 17 Pro Max, 안드로이드는 켜져 있는 에뮬레이터)로 바뀐 동작을 녹화해 보낸다.** 묻지 않는다. 홈 화면 위젯 추가처럼 앱 밖 조작도 사용자에게 시키지 말고 직접 한다(아래 위젯 "확인 방법").
 - 사용자가 직접 정한 문구·동작(혜택 칸 spring 반응, 소개 2장 "툭 튀어나오는" 애니메이션, 적립 직후 상황별 한마디 등)은 디자인 규칙과 부딪혀도 유지하고, 바꿀지 물어본다.
 - 파일 삭제(`rm`)와 첫 Bash 명령은 훅(Fact-Forcing Gate)이 막는다. 요청 한 줄과 명령이 하는 일을 먼저 적고 다시 실행한다. 삭제는 지울 파일 목록, 되돌리는 방법, 사용자 지시 원문까지 적는다.
 
@@ -17,7 +18,7 @@
 
 ```bash
 flutter analyze                                        # 경고 0 유지
-flutter test                                           # 단위·위젯 테스트 (현재 112개 통과)
+flutter test                                           # 단위·위젯 테스트 (현재 134개 통과)
 flutter test tool/screenshot_test.dart --update-goldens    # 화면 캡처 → tool/shots/*.png (라이트·다크)
 flutter test tool/appstore_shots_test.dart --update-goldens # 스토어용 실제 화면 캡처 → tool/appstore/{iphone,ipad}/
 dart run tool/fit_marketing.dart                       # 홍보 이미지 규격 맞추기 → tool/appstore/marketing/*
@@ -35,14 +36,15 @@ flutter build apk --debug                              # 안드로이드 빌드 
 ```
 lib/
   main.dart                 앱 진입. 스플래시 → 설정이 없으면 온보딩(SetupScreen), 있으면 RootScreen. 라이트/다크 테마,
-                            store 가 바뀔 때마다 iOS 위젯 데이터 동기화
+                            store 가 바뀔 때마다 홈 화면 위젯(iOS·안드로이드) 데이터 동기화
   models.dart               WorkSettings(직업군·급여 방식·근무 시간·급여일), 설정 이력, 혜택 템플릿·기록
   tax.dart                  2026년 4대보험·간이세액표 방식 소득세 → 세전 연봉의 월 실수령 추정
   salary_calculator.dart    하루치·오늘 누적·근무 진행률·근무 상태(WorkPhase)·isGrowing·PayPeriod(급여 주기)
   holidays.dart             공휴일 표 2026~2040(대체공휴일·임기만료 선거일 포함), 근무일에서 뺀다
   app_store.dart            저장/불러오기, 기간 합계, 적립·삭제, 설정 이력, 파밍 효과(애니메이션·햅틱)·다크 테마 설정
   period.dart               결산 기간(일·주·월·연), 파밍 일지 한마디(buildInsights, 급여 숨김 옵션)
-  home_widget_sync.dart     iOS 위젯에 앞으로 급여 주기별 예상 실수령·제목을 넘김(월 3주기/주급 13주기, MethodChannel 'salary_farming/widget')
+  home_widget_sync.dart     홈 화면 위젯에 앞으로 14일치 출근·퇴근 시각·하루치·오늘 파밍 수익을 넘김(widgetDays, MethodChannel 'salary_farming/widget'),
+                            누적 카드 제목(periodTitleOf)
   payday_notifications.dart 급여일 알림 예약(권한 요청, 앞으로 6번치)
   benefit_icons.dart        혜택 아이콘 32종(저장 키=이모지 문자열, 파일명, 대체 아이콘, 고유색)
   default_templates.dart    기본 혜택 12개, 아이콘 고르기 목록
@@ -72,10 +74,12 @@ lib/
     theme_toggle_tile.dart  라이트↔다크 버튼(해·달 Lottie, assets/lottie/theme_toggler.json)
     live_amount.dart        매 프레임 다시 계산해 끊김 없이 오르는 금액
     rolling_amount.dart     값이 바뀔 때 굴러가는 금액
+    text_motion.dart        글자 애니메이션(BlurIn·MarkText 형광펜/밑줄·ShimmerText·PopInText·WaveText·CountUpText). 원문 Text 를 남겨 낭독·검색 유지
 ios/
   Runner/AppDelegate.swift  위젯 채널 받아 App Group 저장소에 쓰고 위젯 새로고침
-  SalaryWidget/             홈 화면 위젯(SwiftUI, WidgetKit). Pretendard 글꼴 포함
-android/app/                applicationId·namespace = com.salaryfarming.app (MainActivity: kotlin/com/salaryfarming/app)
+  SalaryWidget/             홈 화면 위젯 "오늘의 총 수확"(SwiftUI, WidgetKit, 작은 칸·가로형). Pretendard 글꼴 포함
+android/app/                applicationId·namespace = com.salaryfarming.app (MainActivity: kotlin/com/salaryfarming/app, 위젯 채널)
+  .../HarvestWidget.kt      안드로이드 홈 화면 위젯(4×2 가로형, res/layout/harvest_widget.xml, res/xml/harvest_widget_info.xml)
 docs/privacy/index.html     개인정보 처리방침(GitHub Pages, 한국어·영어)
 tool/
   screenshot_test.dart      확인용 캡처(온보딩 전 과정, 홈, 시간대별 홈, 결산, 다크)
@@ -84,7 +88,7 @@ tool/
   make_icons.dart           4×4 혜택 아이콘 시트를 잘라 256px 투명 PNG로
   make_app_icon.dart        art/source/app_icon.png → iOS·Android 런처 아이콘
 test/                       widget_test(계산·저장·화면·접근성), motion, benefit_icons, brand, farm_effects,
-                            home_widget, share, stats, theme, app_icon
+                            home_widget, home_tiles(홈 고정·칸 수), text_motion, payday, share, stats, theme, app_icon
 assets/fonts/               Pretendard(OFL). 400·600·700·800 파일이 있으나 화면은 400·600만 씀
 assets/icons/               혜택 일러스트 32개(PNG)
 assets/images/brand/        브랜드 심볼
@@ -104,7 +108,7 @@ art/source/                 app_icon.png, icons/(food_sheet.png, office_sheet.pn
   2026-12-01 사용자가 고름("176,766원을 9시간에 나눠 쌓기"). 점심시간 입력은 시급의 하루치에만 영향.
 - **두 가지 누적이 다르게 쌓인다**:
   - **오늘의 총 수확·기본 수익·근무 진행률** = 근무 시간 기준. 출근~퇴근 동안만 오르고, 출근 전·퇴근 후·쉬는 날은 멈춤.
-  - **누적 월급(홈)·iOS 위젯** = 주기 예상 실수령(`expectedInPeriod`) × 주기가 지난 비율(`PayPeriod.elapsedRatio`). **밤·주말·자는 동안에도 24시간 고르게** 오른다(스토어 부제 "자는 동안에도 자라는 월급"의 근거).
+  - **누적 월급(홈)** = 주기 예상 실수령(`expectedInPeriod`) × 주기가 지난 비율(`PayPeriod.elapsedRatio`). **밤·주말·자는 동안에도 24시간 고르게** 오른다(스토어 부제 "자는 동안에도 자라는 월급"의 근거).
     그래서 달 초에는 오늘의 총 수확보다 작게 보인다(12/1 16:05 에 오늘 143,536원 / 월 누적 84,606원). 2026-12-01 사용자가 "근무일 합 + 오늘"로 바꿔 봤다가 **원래대로 두기로 결정**하고,
     대신 제목 옆 ⓘ(제목·ⓘ 를 한 덩어리로 48dp 터치)를 누르면 팝업으로 두 문장 "예상 실수령을 출퇴근 시간과 상관없이 n일 동안 24시간 고르게 나눠 쌓아요. 그래서 오늘의 총 수확보다 적게 보일 수 있어요."를 알려 준다(`_MonthCard._showPeriodInfo`).
     온보딩 시작 확인의 "지금 이 순간까지 n월에 쌓인 월급"은 근무일 하루치 합(근무 시간 기준)이라 홈 월 누적과 숫자가 다르다.
@@ -117,7 +121,9 @@ art/source/                 app_icon.png, icons/(food_sheet.png, office_sheet.pn
   - 수확 결산의 기본 수익: 일간·주간·연간은 날짜별 하루치 합(근무 시간 기준). **월간(결산 화면·결산 이미지)은 홈 월 누적과 같은 24시간 방식**(`AppStore.monthTotals`: 진행 중인 달 = 예상 실수령 × 달이 지난 비율, 끝난 달 = 하루치 합). 2026-12-01 사용자 요청.
 - **휴게시간에도 급여 쌓기(paidBreak) 옵션과 휴게시간 켜기 스위치는 2026-12-01 사용자 요청으로 없앴다.** 예전 값은 무시한다(늘 점심에도 쌓임).
   근무 시간 장에는 "점심 시간"(점심 시작·점심 종료)만 있고, 점심은 늘 있는 것으로 본다(`SettingsDraft.hasBreak` = true).
-- **입력 화면 모양**: 급여 방식·급여 주기는 SegmentedButton 대신 `ChoiceButtons`(하나만 고르는 둥근 버튼, 고르면 옅은 풀색+풀색 테두리). 요일 버튼은 일~토(`weekOrder`). 근무 시간 표기는 "오전 9:00 ~ 오후 6:00"(물결).
+- **선택 버튼 모양**: 탭처럼 붙은 SegmentedButton 은 쓰지 않는다. 하나만 고르는 곳은 모두 `ChoiceButtons`(work_settings_form.dart, 한 줄을 나눈 둥근 버튼, 고르면 옅은 풀색+풀색 테두리):
+  급여 방식·급여 주기·혜택 빈도(매일/자주/가끔)·수확 결산 기간(일·주·월·연)·결산 이미지 범위·홈 칸 수(3칸/6칸). 2026-12-04 사용자 요청.
+- **입력 화면 모양**: 요일 버튼은 일~토(`weekOrder`). 근무 시간 표기는 "오전 9:00 ~ 오후 6:00"(물결).
   급여일 장에서 알림을 켜면 바로 아래 "알림 시간" 줄이 나온다.
 - **줄바꿈**: 한국어 안내 문구는 `keepWords()`(format.dart, 글자 사이에 U+2060)로 띄어쓰기에서만 줄을 바꾼다. 테스트에서 이런 문구를 찾을 땐 `find.textContaining(keepWords(...))`.
 - **키보드**: 입력 중 빈 곳을 누르면 내려간다(main.dart builder 의 GestureDetector → unfocus).
@@ -132,8 +138,11 @@ art/source/                 app_icon.png, icons/(food_sheet.png, office_sheet.pn
 2. 초록 메인 카드: 오늘의 총 수확(+ 살아 있는 점), "매초 +x원씩 자라는 중", 기본 수익 / 파밍 수익(골드, 0이면 '+' 없음). 적립하면 파밍 수익이 카운트업
 3. 오늘의 근무: 상태 칩, %, 막대, "퇴근까지 n시간 n분" · 근무 시간(근무 없는 날은 근무 시간 숨김, 막대는 숨기지 않음)
 4. 누적 월급 (급여 주기, 위 계산 규칙): 오늘의 근무와 **같은 틀(_ProgressSection)**, 기간 + 급여일 D-n 칩, "x원 쌓였어요" · 예상 실수령. 24시간 오름, 제목 옆 ⓘ = 계산 방법 팝업
-5. 무엇을 파밍했나요? + 전체 보기(전체 혜택 시트) — 홈에는 3칸만(기본: 탕비실 커피·점심 식대·탕비실 간식). 탭=바로 적립(동전 효과·햅틱·스낵바 "취소"), 길게=고치기
-6. 노란 "직접 추가" 버튼 → 내 혜택 만들기 시트
+5. 무엇을 파밍했나요? + 홈 편집 · 전체 보기(전체 혜택 시트). 탭=바로 적립(동전 효과·햅틱·스낵바 "취소"), 길게=고치기
+   - 칸 수 3칸/6칸(기본 3, `home_tile_count`, 데이터 지우기에도 유지). 홈 편집 시트·설정에서 고름.
+   - 혜택마다 "홈에 고정"(`BenefitTemplate.pinned`). 고정한 것이 앞(목록 순서, 새로 고정한 것이 맨 앞), 남은 칸은 빈도순(기본: 탕비실 커피·점심 식대·탕비실 간식).
+   - **고정은 칸 수까지만**: 넘치면 가장 먼저 고정한 것이 자동으로 풀린다(직접 추가·체크·6→3칸 모두). 홈 편집 시트는 열린 동안 줄 순서를 고정.
+6. 노란 "직접 추가" 버튼 → "파밍 등록" 시트("추가하기"). 새 혜택은 "홈에 고정"이 켜진 채라 홈 첫 칸에 바로 나온다
 7. 오늘의 파밍 일지(오늘 기록, X로 삭제)
 
 ## 수확 결산·공유
@@ -167,14 +176,27 @@ art/source/                 app_icon.png, icons/(food_sheet.png, office_sheet.pn
 - 적립 효과(farm_burst): 동전이 수확 카드로 날아가고 +금액이 떠올랐다 사라짐(0.7초, 터치 막지 않음, 동시에 최대 3개). 설정에서 파밍 애니메이션·햅틱 각각 끌 수 있음.
 - 로딩: linear로 같은 속도 회전.
 - 제목·순서: 한 줄씩 순서대로(StaggerIn).
+- 글자 애니메이션(text_motion.dart, 보상·첫인상에만): 스플래시 이름 흐림→또렷, 소개 3장 핵심어 형광펜, 세팅 완료 제목 빛 훑기,
+  적립 직후 한마디 글자 튀어오르기, 결산 파밍 수익 숫자 세기·더 챙긴 금액 밑줄, 홈 "오늘 월급날" 칩 물결.
 - 기기 "움직임 줄이기"가 켜져 있으면 전부 바로 나타남.
 
-## iOS 홈 화면 위젯
+## 홈 화면 위젯 "오늘의 총 수확" (iOS·안드로이드)
 
-- 작은 위젯 하나: 누적 월급(홈과 같은 값, 예상 실수령 × 주기가 지난 비율, 1분마다 갱신), 진행 막대, "n% 쌓였어요". 새로고침 버튼은 금액을 흐렸다 굴려 보여줌.
-- 앱이 `home_widget_sync.dart`(`widgetMonths`) → `AppDelegate.swift` 로 앞으로 몇 주기치(월 3, 주급 13) `{start, end, expected, title}`를 App Group `group.com.salaryfarming.app` 의 `months` 키에 쓰고, 위젯(`ios/SalaryWidget/SalaryWidget.swift`)은 "예상 실수령 × 주기가 지난 비율"만 계산한다. 앱을 안 열어도 주기가 바뀌면 이어서 오른다.
-- `ProgressView(timerInterval:)`은 한 달처럼 긴 구간에서 위젯 그리기가 10초를 넘겨 강제 종료되므로 쓰지 않는다.
-- 안드로이드 위젯은 없다.
+- 금액 = 하루치 × 출근~퇴근 중 지난 비율 + 오늘 파밍 수익(홈의 오늘의 총 수확과 같음, home_widget_test 가 확인). 2026-12-04 누적 월급 위젯에서 바꿈.
+- 앱이 `widgetDays`(오늘부터 14일치 `{day, start, end, pay, bonus}`, 쉬는 날 pay 0, bonus 는 오늘만)를 넘기면 위젯이 혼자 계산한다. 14일 넘게 앱을 안 열면 "앱을 열면 다시 계산해요".
+  iOS: `AppDelegate.swift` → App Group `group.com.salaryfarming.app` 의 `days` 키. 안드로이드: `MainActivity.kt` → SharedPreferences `salary_widget` 의 `days`.
+- 화면: 제목, 금액 + **바로 옆 새로고침**, 진행 막대, 아래 한 줄(사용자가 정한 문구):
+  근무 중 "퇴근까지 (타이머) 남음" / 출근 전 "아직 출근 전, 커피 한 잔 어때요?" / 퇴근 후 "오늘 하루도 고생하셨어요!" / 쉬는 날 "오늘은 쉬는 날이에요!". 문구를 무작위로 바꾸는 안은 사용자가 두지 않기로 함.
+- 동전 탑: 진행률만큼 0~10닢, 닢마다 좌우로 어긋나게(실제로 쌓은 느낌), 금속 그라데이션 + 바닥 그림자. 빈 날은 흐린 한 닢, 퇴근하면 10닢.
+  배경은 흰색→옅은 민트 그라데이션(다크는 짙은 초록). 초록 단색 배경은 "안 예쁘다"고 거절됨.
+- iOS: 작은 칸(동전 없음, 글자와 겹쳐서) + 가로형 중간 칸(오른쪽에 동전 탑). 1분마다의 타임라인을 3시간치 미리 만들어 정각 분에 금액·상태가 바뀜. 막대는 `ProgressView(timerInterval:)`(하루 구간이라 괜찮음),
+  남은 시간은 `Text(timerInterval:countsDown:)`. 주의: 타이머 Text 를 HStack 에 넣고 `fixedSize()` 하면 위젯 전체가 하얗게 안 그려짐 → Text 를 `+` 로 이어 붙인다.
+  UIColor 동적 색(클로저)도 위젯에서 안 그려짐 → `@Environment(\.colorScheme)` 로 색을 고른다(`Palette`).
+- 안드로이드: 4×2 가로형 하나. 남은 시간은 Chronometer(카운트다운), 동전 탑은 비트맵으로 그림. 금액이 바뀌면 ViewFlipper 로 아래에서 굴러 올라옴(런처에 따라 생략될 수 있음).
+  정확한 알람 권한(Play 정책상 알람·캘린더 앱용) 없이 `AlarmManager.set(RTC)` 로 근무 중 15초·그 밖 1분마다 다시 그림 → 정각 분에서 몇 초 늦을 수 있고, 화면이 꺼진 동안은 멈췄다 켜면 따라잡음.
+  금액은 iOS처럼 그 분 정각 기준, 새로고침은 지금 이 순간 값(그 뒤 금액이 내려가지 않게 `exactAt` 기억). 위젯 레이아웃에 빈 `View` 를 넣으면 "Can't load widget" → FrameLayout 사용.
+- 확인 방법: iOS 시뮬레이터는 osascript + 작은 Swift CGEvent 도구로 홈 화면 편집 → 위젯 추가(검색은 `simctl pbcopy` + cmd+V). 디버그 앱은 단독 실행 시 흰 화면이라 `flutter run` 으로 띄운다.
+  상태별 화면은 위젯 저장소에 시험 데이터를 직접 쓰고 새로고침(iOS `simctl spawn defaults write <App Group plist> days`, 안드로이드 `run-as ... shared_prefs/salary_widget.xml`).
 
 ## 스토어·배포 정보
 
@@ -184,7 +206,7 @@ art/source/                 app_icon.png, icons/(food_sheet.png, office_sheet.pn
 - 카테고리: 주 **금융**(세금·실수령 계산이 핵심, "월급 계산기" 검색 기대와 맞음). 보조는 생산성으로 입력돼 있으나 라이프스타일을 추천해 둠(탕비실 혜택·공유 같은 재미 쪽). Google Play 는 금융 하나.
 - 번들 ID: iOS `com.salaryfarming.app`(위젯 `com.salaryfarming.app.SalaryWidget`), Android `com.salaryfarming.app`(둘 다 같음). iOS 서명 팀 지정 완료.
 - Info.plist: `ITSAppUsesNonExemptEncryption = NO`, `NSPhotoLibraryUsageDescription`·`NSPhotoLibraryAddUsageDescription`(결산 이미지 저장. 앞의 것이 없으면 Transporter 가 90683 으로 거부).
-- 버전: `pubspec.yaml` `1.1.0+4`(급여일·알림 추가). 1.0 은 빌드 2, Play 비공개 테스트에 1.1.0 (3). 업로드마다 빌드 번호(+n)를 올린다. `flutter build ipa` → `build/ios/ipa/salary_farming.ipa` → Transporter.
+- 버전: `pubspec.yaml` `1.1.1+5`(위젯 "오늘의 총 수확"·홈 고정 등). 1.1.0+4 는 급여일·알림 추가. 1.0 은 빌드 2, Play 비공개 테스트에 1.1.0 (3). 업로드마다 빌드 번호(+n)를 올린다. `flutter build ipa` → `build/ios/ipa/salary_farming.ipa` → Transporter.
 - 개인정보 처리방침: `docs/privacy/index.html`(GitHub Pages). 서버 없음, 수집 없음, 권한은 사진 저장·알림(급여일 알림을 켤 때만).
 - 홍보 이미지(`tool/appstore/marketing/`): src 원본(ChatGPT 생성) → `fit_marketing.dart`.
   - iPhone **1206×2622**: App Store Connect 'Dynamic Island 지원 iPhone(중형 디스플레이)' 칸은 1206×2622·1179×2556만 받는다. 1320×2868 은 "파일 크기가 유효하지 않습니다"로 거부됨.
@@ -200,9 +222,11 @@ art/source/                 app_icon.png, icons/(food_sheet.png, office_sheet.pn
   - 스타일: 3D 광택은 "AI 티 난다"고 거절됨 → 평면 스티커 스타일(도형 2~4개, 색 제한, 그라데이션·광택·그림자 없음)로 확정.
 - 앱 아이콘: `art/source/app_icon.png`(정사각형, 흰 배경) → `dart run tool/make_app_icon.dart`. iOS는 알파 없는 RGB, Android 적응형 아이콘은 흰 배경 + 투명 앞 그림(안전 영역 안).
 
-## 현재 상태 (2026-12-01 기준)
+## 현재 상태 (2026-12-04 기준)
 
-- 모든 변경 커밋됨. 태그 `v1.0.0`(9f2d522), `v1.1.0`(1.1.0+4 심사 제출 시점). `c2bbcb0` 커밋에 iPhone·Android 3번 홍보 이미지 중간 시안 4개(`marketing/src/sf_*_3_v*.png`)가 같이 들어가 있음(앱과 무관).
+- 2026-12-04 커밋·푸시: 글자 애니메이션, 홈 고정·칸 수·홈 편집·파밍 등록, 선택 버튼 통일, 위젯 "오늘의 총 수확"(iOS·안드로이드). 버전은 1.1.1+5 로 올림(아직 빌드·제출 안 함).
+  줄바꿈만 바뀐 `salary_calculator.dart`·`time_wheel_sheet.dart`·`work_settings_form.dart` 는 커밋하지 않고 둠(되돌릴지 사용자 결정).
+- 이전 변경 커밋됨. 태그 `v1.0.0`(9f2d522), `v1.1.0`(1.1.0+4 심사 제출 시점). `c2bbcb0` 커밋에 iPhone·Android 3번 홍보 이미지 중간 시안 4개(`marketing/src/sf_*_3_v*.png`)가 같이 들어가 있음(앱과 무관).
 - App Store: 1.0 (빌드 2) 제출 → 2026-11-28 Guideline 2.1 정보 요청(실기기 화면 녹화, 앱 목적·사용법·외부 서비스·지역 차이·규제 여부).
   2026-11-29 Resolution Center 회신 + 앱 심사 정보 메모(영어 답변 2,746자)·첨부(아이폰 녹화 71초) 저장 후 다시 제출 → **심사 대기 중**. 출시는 "자동으로 버전 출시"(승인 즉시 공개).
   다음 심사에서 또 묻지 않도록 메모·첨부는 그대로 둔다.
@@ -211,7 +235,7 @@ art/source/                 app_icon.png, icons/(food_sheet.png, office_sheet.pn
   2026-11-27 비공개 테스트(Alpha) 1 (1.0.0) 검토 제출: 국가 대한민국. 승인 뒤 사용자가 테스터 Google 그룹을 직접 지정.
   2026-11-30 비공개 테스트에 1.1.0 (3) AAB 업로드·심사 제출(급여일·월급날 알림).
   남은 것: 테스터 12명 이상 14일 이상 비공개 테스트 → 프로덕션 신청.
-- `flutter analyze` 경고 0, 테스트 112개 통과.
+- `flutter analyze` 경고 0, 테스트 134개 통과.
 
 ## 남은 일 / 아이디어 (요청 시에만)
 
@@ -219,5 +243,7 @@ art/source/                 app_icon.png, icons/(food_sheet.png, office_sheet.pn
 - Play 비공개 테스트(12명·14일) → 프로덕션 신청.
 - 자정을 넘기면 오늘 값이 0이 되는지 확인하는 테스트 추가(제안만 해 둠).
 - 온보딩 시작 확인의 "n월에 쌓인 월급"(근무일 합)과 홈 월 누적(24시간)이 다르다. 맞출지는 사용자 결정.
-- 이미 설치된 기기는 기본 혜택 '휴대폰 충전'이 예전 빈도(매일)라 홈 3칸에 들어갈 수 있음 → 길게 눌러 빈도를 바꾸거나 데이터 초기화.
+- 이미 설치된 기기는 기본 혜택 '휴대폰 충전'이 예전 빈도(매일)라 홈 3칸에 들어갈 수 있음 → 길게 눌러 빈도를 바꾸거나 홈 편집에서 고정.
+- 예전에 칸 수보다 많이 고정해 둔 데이터는 앱을 켤 때 정리하지 않고, 다음에 고정·칸 수를 바꿀 때 정리됨.
+- 위젯은 시뮬레이터·Pixel 3a 에뮬레이터에서만 확인. 실기기·삼성 런처·오랜 절전 상태는 미확인. 업데이트한 기기는 앱을 한 번 열어야 새 위젯 데이터가 생김.
 - 야간 근무(자정 넘김) 미지원. 주휴수당·자녀세액공제·상여금은 계산하지 않음. 백업·기기 간 동기화 없음.
