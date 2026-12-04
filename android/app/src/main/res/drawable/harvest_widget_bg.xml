@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 왼쪽 위 흰색 → 오른쪽 아래 옅은 민트(다크는 짙은 초록). iOS 위젯 배경과 같다. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient
+        android:angle="315"
+        android:endColor="@color/widget_bg_end"
+        android:startColor="@color/widget_bg_start" />
+    <corners android:radius="24dp" />
+</shape>

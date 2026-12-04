@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 홈 화면 위젯 "오늘의 총 수확"(HarvestWidget.kt). 가로형: 왼쪽 금액·막대·문구, 오른쪽 동전 탑. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/harvest_widget_bg"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="18dp"
+    android:paddingTop="14dp"
+    android:paddingEnd="12dp"
+    android:paddingBottom="14dp">
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/harvest_widget_label"
+            android:textColor="@color/widget_ink_soft"
+            android:textSize="13sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <!-- 새로고침은 금액 바로 옆(사용자 요청). 금액 폭만큼만 차지한다.
+                 금액은 두 장을 번갈아 넘겨, 바뀔 때 아래에서 굴러 올라온다(HarvestWidget.kt). -->
+            <ViewFlipper
+                android:id="@+id/amount_flipper"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:inAnimation="@anim/widget_roll_in"
+                android:outAnimation="@anim/widget_roll_out">
+
+                <TextView
+                    android:id="@+id/amount0"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium"
+                    android:fontFeatureSettings="tnum"
+                    android:maxLines="1"
+                    android:text="0원"
+                    android:textColor="@color/widget_ink"
+                    android:textSize="28sp" />
+
+                <TextView
+                    android:id="@+id/amount1"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium"
+                    android:fontFeatureSettings="tnum"
+                    android:maxLines="1"
+                    android:text="0원"
+                    android:textColor="@color/widget_ink"
+                    android:textSize="28sp" />
+            </ViewFlipper>
+
+            <ImageView
+                android:id="@+id/refresh"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_marginStart="4dp"
+                android:contentDescription="새로고침"
+                android:padding="8dp"
+                android:src="@drawable/ic_widget_refresh" />
+        </LinearLayout>
+
+        <ProgressBar
+            android:id="@+id/bar"
+            style="@android:style/Widget.ProgressBar.Horizontal"
+            android:layout_width="match_parent"
+            android:layout_height="6dp"
+            android:max="1000"
+            android:progressDrawable="@drawable/harvest_widget_bar" />
+
+        <TextView
+            android:id="@+id/status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:autoSizeMaxTextSize="13sp"
+            android:autoSizeMinTextSize="8sp"
+            android:autoSizeTextType="uniform"
+            android:maxLines="1"
+            android:textColor="@color/widget_ink_soft"
+            android:textSize="13sp" />
+
+        <Chronometer
+            android:id="@+id/countdown"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:autoSizeMaxTextSize="13sp"
+            android:autoSizeMinTextSize="8sp"
+            android:autoSizeTextType="uniform"
+            android:fontFeatureSettings="tnum"
+            android:maxLines="1"
+            android:textColor="@color/widget_ink_soft"
+            android:textSize="13sp"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <ImageView
+        android:id="@+id/coins"
+        android:layout_width="84dp"
+        android:layout_height="match_parent"
+        android:layout_marginStart="10dp"
+        android:importantForAccessibility="no"
+        android:scaleType="fitEnd" />
+</LinearLayout>

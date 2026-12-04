@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 홈 화면 위젯 색(앱 AppPalette 라이트와 같은 값). 다크는 values-night. -->
+<resources>
+    <color name="widget_bg_start">#FFFFFF</color>
+    <color name="widget_bg_end">#E6F4EB</color>
+    <color name="widget_ink">#20382B</color>
+    <color name="widget_ink_soft">#607565</color>
+    <color name="widget_salary">#27875C</color>
+    <color name="widget_track">#BCE8C8</color>
+</resources>

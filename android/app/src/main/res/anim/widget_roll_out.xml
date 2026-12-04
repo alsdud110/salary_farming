@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 위젯 금액: 이전 금액은 위로 밀려 사라진다. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:duration="350"
+    android:interpolator="@android:anim/accelerate_interpolator">
+    <translate android:fromYDelta="0" android:toYDelta="-100%" />
+    <alpha android:fromAlpha="1" android:toAlpha="0" />
+</set>

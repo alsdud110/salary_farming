@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_bg_start">#1F2D25</color>
+    <color name="widget_bg_end">#111A15</color>
+    <color name="widget_ink">#E4EEE6</color>
+    <color name="widget_ink_soft">#A3B5A8</color>
+    <color name="widget_salary">#5CC793</color>
+    <color name="widget_track">#2C5A43</color>
+</resources>
