@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salary_farming/app_store.dart';
 import 'package:salary_farming/format.dart';
-import 'package:salary_farming/home_widget_sync.dart';
 import 'package:salary_farming/main.dart';
 import 'package:salary_farming/models.dart';
 import 'package:salary_farming/payday_notifications.dart';
@@ -47,10 +46,7 @@ void main() {
       expect(payDay.end, DateTime(2027, 1, 10));
 
       // 월급날 전날 밤에는 거의 다 찼다.
-      expect(
-        p.elapsedRatio(DateTime(2026, 12, 9, 23, 59)),
-        greaterThan(0.99),
-      );
+      expect(p.elapsedRatio(DateTime(2026, 12, 9, 23, 59)), greaterThan(0.99));
     });
 
     test('말일 지정은 달마다 마지막 날로 맞춘다', () {
@@ -77,8 +73,10 @@ void main() {
       expect(p.end, DateTime(2026, 12, 3));
       expect(p.daysUntilEnd(DateTime(2026, 11, 30, 15)), 3);
       // 목요일 당일은 새 주기의 첫날.
-      expect(PayPeriod.of(payday, DateTime(2026, 12, 3)).start,
-          DateTime(2026, 12, 3));
+      expect(
+        PayPeriod.of(payday, DateTime(2026, 12, 3)).start,
+        DateTime(2026, 12, 3),
+      );
       expect(p.next.end, DateTime(2026, 12, 10));
     });
 
@@ -111,10 +109,18 @@ void main() {
   group('급여일 알림', () {
     test('급여일 당일 알림 시각 전이면 오늘부터, 지났으면 다음 급여일부터', () {
       const payday = Payday.monthly(10);
-      final before = upcomingPaydayAlerts(payday, DateTime(2026, 12, 10, 8), 540);
+      final before = upcomingPaydayAlerts(
+        payday,
+        DateTime(2026, 12, 10, 8),
+        540,
+      );
       expect(before.first, DateTime(2026, 12, 10, 9));
       expect(before.length, 6);
-      final after = upcomingPaydayAlerts(payday, DateTime(2026, 12, 10, 10), 540);
+      final after = upcomingPaydayAlerts(
+        payday,
+        DateTime(2026, 12, 10, 10),
+        540,
+      );
       expect(after.first, DateTime(2027, 1, 10, 9));
       expect(after[1], DateTime(2027, 2, 10, 9));
     });
@@ -154,9 +160,7 @@ void main() {
     });
   });
 
-  testWidgets('설정에서 월급날을 고르면 홈 누적이 급여일 기준으로 바뀌고 알림을 켤 수 있다', (
-    tester,
-  ) async {
+  testWidgets('설정에서 월급날을 고르면 홈 누적이 급여일 기준으로 바뀌고 알림을 켤 수 있다', (tester) async {
     SharedPreferences.setMockInitialValues({});
     tester.view.physicalSize = const Size(1170, 2532);
     tester.view.devicePixelRatio = 3;
@@ -261,22 +265,5 @@ void main() {
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
     expect(store.currentSettings!.payday, const Payday.weekly(4));
     expect(find.text('매주 목요일'), findsOneWidget);
-  });
-
-  test('위젯 데이터도 급여 주기를 따르고 빈틈없이 이어진다', () async {
-    SharedPreferences.setMockInitialValues({});
-    final store = AppStore(clock: () => DateTime(2026, 11, 30, 15));
-    await store.load();
-    await store.saveSettings(_settings(payday: const Payday.weekly(4)));
-    final list = widgetMonths(store);
-    expect(list.length, 13);
-    expect(
-      list.first['start'],
-      DateTime(2026, 11, 26).millisecondsSinceEpoch ~/ 1000,
-    );
-    expect(list.first['title'], '이번 주 누적 주급');
-    for (var i = 1; i < list.length; i++) {
-      expect(list[i]['start'], list[i - 1]['end']);
-    }
   });
 }

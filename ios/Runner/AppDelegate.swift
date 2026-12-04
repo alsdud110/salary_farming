@@ -25,7 +25,7 @@ import WidgetKit
           result(FlutterMethodNotImplemented)
           return
         }
-        UserDefaults(suiteName: "group.com.salaryfarming.app")?.set(json, forKey: "months")
+        UserDefaults(suiteName: "group.com.salaryfarming.app")?.set(json, forKey: "days")
         WidgetCenter.shared.reloadAllTimelines()
         result(nil)
       }

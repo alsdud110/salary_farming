@@ -16,36 +16,43 @@ String periodTitleOf(PayPeriod period) => switch (period.cycle) {
   PayCycle.weekly => '이번 주 누적 주급',
 };
 
-/// 홈 화면 위젯이 앱을 열지 않아도 계산할 수 있게 넘기는 주기별 예상 실수령.
-/// 세금 계산은 앱에서 끝내고, 위젯은 홈의 누적 카드와 같은
-/// "예상 실수령 × 주기가 지난 비율"만 계산한다.
-/// 주기는 급여일을 따른다(지정 안 함이면 달력의 한 달). 앞으로 몇 주기를 미리 넘기므로
-/// 주기가 바뀌어도 앱을 열지 않고 이어서 오른다(월급·한 달 3주기, 주급 13주기).
-List<Map<String, Object>> widgetMonths(AppStore store, {int? count}) {
-  final s = store.currentSettings;
-  if (s == null) return [];
+/// 홈 화면 위젯(오늘의 총 수확)이 앱을 열지 않아도 계산할 수 있게 넘기는 하루별 데이터.
+/// 세금·근무일·공휴일 계산은 앱에서 끝내고, 위젯은 홈과 같은
+/// "하루치 × 출근~퇴근 중 지난 비율 + 오늘 파밍 수익"만 계산한다.
+/// 오늘부터 [days]일치를 미리 넘기므로 앱을 열지 않아도 날이 바뀌면 이어서 계산한다.
+/// 쉬는 날은 pay 0. 파밍 수익(bonus)은 오늘만 넣는다(적립할 때마다 다시 넘긴다).
+List<Map<String, Object>> widgetDays(AppStore store, {int days = 14}) {
+  final current = store.currentSettings;
+  if (current == null) return [];
   final now = store.now();
+  final today = dateOnly(now);
   int sec(DateTime d) => d.millisecondsSinceEpoch ~/ 1000;
-  final n = count ?? (s.payday?.cycle == PayCycle.weekly ? 13 : 3);
-  var period = PayPeriod.of(s.payday, now);
-  final list = <Map<String, Object>>[];
-  for (var i = 0; i < n; i++) {
-    list.add({
-      'start': sec(period.start),
-      'end': sec(period.end),
-      'expected': SalaryCalculator.expectedInPeriod(s, period).round(),
-      'title': periodTitleOf(period),
-    });
-    period = period.next;
-  }
-  return list;
+  return [
+    for (var i = 0; i < days; i++)
+      () {
+        final day = DateTime(today.year, today.month, today.day + i);
+        final s = store.settingsFor(day) ?? current;
+        return <String, Object>{
+          'day': sec(day),
+          'start': sec(
+            DateTime(day.year, day.month, day.day, 0, s.startMinute),
+          ),
+          'end': sec(DateTime(day.year, day.month, day.day, 0, s.endMinute)),
+          'pay': SalaryCalculator.dailyPay(s, day).round(),
+          'bonus': i == 0 ? store.benefitBetween(day, day) : 0,
+        };
+      }(),
+  ];
 }
 
-/// 위젯 데이터를 iOS 공유 저장소에 쓰고 위젯을 다시 그리게 한다.
+/// 위젯 데이터를 iOS 공유 저장소(AppDelegate)·안드로이드 SharedPreferences(MainActivity)에 쓰고 위젯을 다시 그리게 한다.
 Future<void> syncHomeWidget(AppStore store) async {
-  if (defaultTargetPlatform != TargetPlatform.iOS) return;
+  if (defaultTargetPlatform != TargetPlatform.iOS &&
+      defaultTargetPlatform != TargetPlatform.android) {
+    return;
+  }
   try {
-    await _channel.invokeMethod('update', jsonEncode(widgetMonths(store)));
+    await _channel.invokeMethod('update', jsonEncode(widgetDays(store)));
   } on MissingPluginException {
     // 테스트 등 위젯이 없는 환경.
   } on PlatformException catch (e) {
